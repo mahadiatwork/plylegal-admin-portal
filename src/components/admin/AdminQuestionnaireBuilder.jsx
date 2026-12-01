@@ -5387,7 +5387,7 @@ export default function AdminQuestionnaireBuilder({
             Loading questionnaires…
           </div>
         ) : visaLibraryGroups.length ? (
-          <section aria-label="Visa types" className="grid items-start gap-3 md:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4">
+          <section aria-label="Visa types" className="grid auto-rows-fr gap-3 md:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4">
             {visaLibraryGroups.map((group) => {
               const entry = group.primary;
               const item = entry.definition;
