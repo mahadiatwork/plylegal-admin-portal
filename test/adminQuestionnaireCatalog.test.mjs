@@ -371,11 +371,14 @@ test("admin library hides starter templates for saved audiences and never labels
     .map((node) => text(node))
     .filter((label) => ["Active", "Template", "Draft"].includes(label));
 
-  assert.equal(pageText.includes("Skills in Demand Visa (482)Built-in starter template"), false);
+  const visaCards = harness.nodes().filter((node) => node.props?.["data-testid"] === "visa-type-card");
+  const cardHasStatus = (card, status) => [...walk(card)].some((node) => node.type === "span" && text(node) === status);
+  assert.equal(visaCards.length, 4, "saved versions share one card per visa audience");
   assert.equal(pageText.includes("Skills in Demand Visa Questionnaire"), false);
-  assert.equal(pageText.includes("Partner Visa (Subclass 820)Built-in starter template"), false);
-  assert.equal(pageText.includes("Protection Visa (Subclass 866)Built-in starter template"), false);
-  assert.equal(pageText.includes("Employer Nomination Visa (186)Built-in starter template"), true);
+  assert.ok(visaCards.some((card) => text(card).includes(saved482.title) && cardHasStatus(card, "Active")));
+  assert.ok(visaCards.some((card) => text(card).includes(savedPartner.title) && text(card).includes("Other questionnaires (1)")));
+  assert.ok(visaCards.some((card) => text(card).includes(savedProtection.title) && cardHasStatus(card, "Active")));
+  assert.ok(visaCards.some((card) => text(card).includes("Employer Nomination Visa (186)") && cardHasStatus(card, "Template")));
   assert.equal(statusLabels.filter((label) => label === "Active").length, 3);
   assert.equal(statusLabels.filter((label) => label === "Template").length, 1);
   assert.equal(statusLabels.filter((label) => label === "Draft").length, 1);
@@ -420,7 +423,7 @@ test("admin library hides starter templates for saved audiences and never labels
     "deleting from More should call the secured questionnaire delete endpoint",
   );
   assert.equal(text(harness.tree).includes(saved482.title), false);
-  assert.equal(text(harness.tree).includes("Skills in Demand Visa (482)Built-in starter template"), true);
+  assert.ok(harness.nodes().some((node) => node.props?.["data-testid"] === "visa-type-card" && text(node).includes("Skills in Demand Visa (482)") && cardHasStatus(node, "Template")));
 });
 
 test("new questionnaire offers live, draft and backup questionnaires as copy sources", async (t) => {

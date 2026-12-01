@@ -361,6 +361,8 @@ test("matter questionnaire-builder page renders the shared builder in embedded m
   const page = await pageModule.default({ params: Promise.resolve({ matterId: "app-123" }) });
   assert.equal(page.type, BuilderSentinel);
   assert.equal(page.props.embeddedInMatter, true);
+  assert.equal(page.props.initialView, "list");
+  assert.equal(page.props.initialLayout, "proposed");
 
   const proposedPage = await pageModule.default({
     params: Promise.resolve({ matterId: "app-123" }),

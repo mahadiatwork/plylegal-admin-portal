@@ -705,6 +705,13 @@ function audienceLabel(definition) {
   return [definition?.visaType || "No visa type", contexts.length ? contexts.join(", ") : "All contexts"].join(" · ");
 }
 
+function visaTypeLabel(definition) {
+  if (definition?.visaType === "partner") return "Partner Visa (820 / 801 / 309 / 100)";
+  return getDefinitionMatterTypeOption(definition)?.label
+    || definition?.visaType
+    || "Other visa type";
+}
+
 function getIntroText(page) {
   return (page?.introBlocks || [])
     .filter((block) => block?.type === "paragraph" && block.text)
@@ -775,7 +782,7 @@ function QuestionnaireRowMenu({ entry, open, disabled, onToggle, onClose, onEdit
           </button>
           <button type="button" role="menuitem" className={itemClassName} onClick={run(onEditClassic)}>
             <Layers3 className="h-4 w-4 text-[#4F726B]" />
-            {saved ? "Edit in classic layout" : "Use template (classic layout)"}
+            {saved ? "Edit in old layout" : "Use template in old layout"}
           </button>
           {saved && item.status !== "active" ? (
             <button type="button" role="menuitem" className={itemClassName} onClick={run(onMakeLive)}>
@@ -2974,7 +2981,7 @@ function BuilderLayoutToggle({ value, onChange }) {
           }`}
           onClick={() => onChange(BUILDER_LAYOUTS.CURRENT)}
         >
-          Current layout
+          Old layout
         </button>
         <button
           type="button"
@@ -2986,10 +2993,22 @@ function BuilderLayoutToggle({ value, onChange }) {
           }`}
           onClick={() => onChange(BUILDER_LAYOUTS.PROPOSED)}
         >
-          Proposed layout
+          Current layout
         </button>
       </div>
     </div>
+  );
+}
+
+function BuilderSaveActions({ isBusy, isDirty, isSaving, savedDefinition, onCancel, onSave }) {
+  return (
+    <section aria-label="Questionnaire changes" className="flex flex-col gap-4 rounded-xl border border-[#dbe7e1] bg-white px-5 py-4 shadow-sm sm:flex-row sm:items-center sm:justify-between">
+      <p aria-live="polite" className="text-sm text-[#60786f]">{isDirty ? "You have unsaved changes." : "All changes saved."}</p>
+      <div className="flex flex-wrap gap-2 sm:justify-end">
+        <Button type="button" variant="outline" className="border-[#cfddd6] bg-white text-[#38564b]" disabled={isBusy || !isDirty || !savedDefinition} onClick={onCancel}>Cancel changes</Button>
+        <Button type="button" className="bg-[#4F726B] text-white hover:bg-[#3d625a]" disabled={isBusy || !isDirty} onClick={onSave}>{isSaving ? <Loader2 className="animate-spin" /> : <Save />}Save changes</Button>
+      </div>
+    </section>
   );
 }
 
@@ -3142,12 +3161,27 @@ export default function AdminQuestionnaireBuilder({
   const filteredAdminLibraryEntries = useMemo(() => {
     const search = definitionSearch.trim().toLowerCase();
     return adminLibraryEntries.filter(({ definition: item }) => {
-      const matchesSearch = !search || [item.title, item.id, audienceLabel(item)].some((value) =>
+      const matchesSearch = !search || [visaTypeLabel(item), item.title, item.id, audienceLabel(item)].some((value) =>
         String(value || "").toLowerCase().includes(search)
       );
       return matchesSearch;
     });
   }, [adminLibraryEntries, definitionSearch]);
+  const visaLibraryGroups = useMemo(() => {
+    const groups = new Map();
+    filteredAdminLibraryEntries.forEach((entry) => {
+      const key = questionnaireAudienceKey(entry.definition);
+      if (!groups.has(key)) groups.set(key, { key, label: visaTypeLabel(entry.definition), entries: [] });
+      groups.get(key).entries.push(entry);
+    });
+    return [...groups.values()].map((group) => {
+      const primary = group.entries.find((entry) => entry.definition.status === "active")
+        || group.entries.find((entry) => entry.definition.status === "draft")
+        || group.entries.find((entry) => entry.source === "builtIn")
+        || group.entries[0];
+      return { ...group, primary, others: group.entries.filter((entry) => entry !== primary) };
+    });
+  }, [filteredAdminLibraryEntries]);
   const createSourceEntries = useMemo(() => {
     return definitions
       .map((item) => ({
@@ -3444,8 +3478,8 @@ export default function AdminQuestionnaireBuilder({
   }
 
   async function selectDefinition(id) {
-    if (id === selectedId && !isCreating) return;
-    if (!(await confirmDiscard())) return;
+    if (id === selectedId && !isCreating) return true;
+    if (!(await confirmDiscard())) return false;
     const requestId = ++selectionRequestId.current;
 
     try {
@@ -3453,7 +3487,7 @@ export default function AdminQuestionnaireBuilder({
       setNotice("");
       setIsLoadingDefinition(true);
       const loaded = await fetchDefinition(id);
-      if (requestId !== selectionRequestId.current) return;
+      if (requestId !== selectionRequestId.current) return false;
       setSelectedId(id);
       setDefinition(loaded);
       setSavedDefinition(clone(loaded));
@@ -3463,8 +3497,10 @@ export default function AdminQuestionnaireBuilder({
       setActivePageId(loaded.pages[0]?.id || "");
       setActiveQuestionId(loaded.pages[0]?.questions?.[0]?.id || "");
       setIsCreating(false);
+      return true;
     } catch (loadError) {
       if (requestId === selectionRequestId.current) setError(loadError.message);
+      return false;
     } finally {
       if (requestId === selectionRequestId.current) setIsLoadingDefinition(false);
     }
@@ -3608,12 +3644,11 @@ export default function AdminQuestionnaireBuilder({
   async function openAdminDefinition(entry, requestedLayout = null) {
     setQuestionEditorOpen(false);
     setSectionSettingsOpen(false);
+    const opened = entry.source === "builtIn"
+      ? await createDefinitionFrom(entry.definition, { starter: true })
+      : await selectDefinition(entry.definition.id);
+    if (!opened) return;
     if (requestedLayout) changeEditorLayout(requestedLayout);
-    if (entry.source === "builtIn") {
-      if (await createDefinitionFrom(entry.definition, { starter: true })) setAdminView("editor");
-      return;
-    }
-    await selectDefinition(entry.definition.id);
     setAdminView("editor");
   }
 
@@ -5324,14 +5359,14 @@ export default function AdminQuestionnaireBuilder({
               <Input
                 value={definitionSearch}
                 onChange={(event) => setDefinitionSearch(event.target.value)}
-                placeholder="eg search"
+                placeholder="Search visa type or questionnaire"
                 aria-label="Search questionnaires"
                 className="h-10 border-[#d7e4de] bg-white pl-9 text-sm text-[#17372e] placeholder:text-gray-400 focus-visible:ring-[#4F726B]"
               />
             </div>
           </div>
           <div className="flex items-center justify-between gap-3 text-xs text-[#71857d] sm:justify-end">
-            <span>{filteredAdminLibraryEntries.length} questionnaire{filteredAdminLibraryEntries.length === 1 ? "" : "s"}</span>
+            <span>{visaLibraryGroups.length} visa type{visaLibraryGroups.length === 1 ? "" : "s"}</span>
             <Button
               type="button"
               variant="ghost"
@@ -5346,67 +5381,87 @@ export default function AdminQuestionnaireBuilder({
           </div>
         </div>
 
-        <section className="rounded-lg border border-[#dbe7e1] bg-white shadow-sm">
-          <div className="hidden grid-cols-[minmax(0,1.45fr)_minmax(130px,.5fr)_minmax(110px,.4fr)_56px] gap-5 rounded-t-lg border-b border-[#dbe7e1] bg-[#fafcfb] px-6 py-3 text-[11px] font-semibold uppercase tracking-[0.14em] text-[#72867e] md:grid">
-            <span>Questionnaire</span>
-            <span>Contents</span>
-            <span>Status</span>
-            <span className="sr-only">Actions</span>
+        {isLoading ? (
+          <div className="flex min-h-64 items-center justify-center rounded-2xl border border-[#dbe7e1] bg-white text-sm text-[#647a72]">
+            <Loader2 className="mr-3 h-5 w-5 animate-spin text-[#4F726B]" />
+            Loading questionnaires…
           </div>
-          {isLoading ? (
-            <div className="flex min-h-64 items-center justify-center text-sm text-[#647a72]">
-              <Loader2 className="mr-3 h-5 w-5 animate-spin text-[#4F726B]" />
-              Loading questionnaires…
-            </div>
-          ) : filteredAdminLibraryEntries.length ? filteredAdminLibraryEntries.map((entry) => {
-            const item = entry.definition;
-            const counts = definitionCounts(item);
-            const displayStatus = entry.source === "builtIn" ? "template" : item.status;
-            return (
-              <article
-                key={entry.key}
-                className="grid gap-4 border-b border-[#e8eeeb] px-5 py-4 last:rounded-b-lg last:border-b-0 hover:bg-[#fafcfb]/60 transition-colors md:grid-cols-[minmax(0,1.45fr)_minmax(130px,.5fr)_minmax(110px,.4fr)_56px] md:items-center md:px-6"
-              >
-                <div className="flex min-w-0 items-center gap-3">
-                  <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-[#e8f4ee] text-[#4F726B]">
-                    <FileText className="h-5 w-5" />
-                  </span>
-                  <div className="min-w-0">
-                    <h2 className="truncate text-sm font-semibold text-[#17372e]">{item.title || item.id}</h2>
-                    <p className="mt-1 truncate text-xs text-[#71857d]">
-                      {entry.source === "builtIn" ? "Built-in starter template" : audienceLabel(item)}
-                    </p>
+        ) : visaLibraryGroups.length ? (
+          <section aria-label="Visa types" className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
+            {visaLibraryGroups.map((group) => {
+              const entry = group.primary;
+              const item = entry.definition;
+              const counts = definitionCounts(item);
+              return (
+                <article key={group.key} data-testid="visa-type-card" className="min-w-0 rounded-2xl border border-[#dbe7e1] bg-white p-5 shadow-sm transition-shadow hover:shadow-md">
+                  <div className="flex items-start justify-between gap-3">
+                    <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-[#e8f4ee] text-[#4F726B]">
+                      <FileText className="h-5 w-5" />
+                    </span>
+                    <QuestionnaireRowMenu
+                      entry={entry}
+                      open={openRowMenuKey === entry.key}
+                      onToggle={() => setOpenRowMenuKey((current) => (current === entry.key ? "" : entry.key))}
+                      onClose={() => setOpenRowMenuKey("")}
+                      disabled={isBusy}
+                      onEdit={() => openAdminDefinition(entry, BUILDER_LAYOUTS.PROPOSED)}
+                      onEditClassic={() => openAdminDefinition(entry, BUILDER_LAYOUTS.CURRENT)}
+                      onMakeLive={() => makeLibraryDefinitionLive(entry)}
+                      onDelete={() => deleteLibraryDefinition(entry)}
+                    />
                   </div>
-                </div>
-                <div className="text-sm text-[#526b62]">
-                  <p className="font-medium text-[#17372e]">{counts.pageCount} section{counts.pageCount === 1 ? "" : "s"}</p>
-                  <p className="mt-0.5 text-xs text-[#71857d]">{counts.questionCount} questions</p>
-                </div>
-                <div><StatusBadge status={displayStatus} /></div>
-                <div className="flex items-center justify-end">
-                  {(isSaving || isDeleting) ? <Loader2 className="mr-2 h-4 w-4 animate-spin text-[#4F726B]" /> : null}
-                  <QuestionnaireRowMenu
-                    entry={entry}
-                    open={openRowMenuKey === entry.key}
-                    onToggle={() => setOpenRowMenuKey((current) => (current === entry.key ? "" : entry.key))}
-                    onClose={() => setOpenRowMenuKey("")}
+                  <button
+                    type="button"
+                    aria-label={`Open visa type ${group.label}`}
                     disabled={isBusy}
-                    onEdit={() => openAdminDefinition(entry, BUILDER_LAYOUTS.PROPOSED)}
-                    onEditClassic={() => openAdminDefinition(entry, BUILDER_LAYOUTS.CURRENT)}
-                    onMakeLive={() => makeLibraryDefinitionLive(entry)}
-                    onDelete={() => deleteLibraryDefinition(entry)}
-                  />
-                </div>
-              </article>
-            );
-          }) : (
-            <div className="px-6 py-16 text-center">
-              <FileText className="mx-auto h-9 w-9 text-[#8aa099]" />
-              <p className="mt-3 text-sm font-semibold text-[#17372e]">No matching questionnaires</p>
-              <p className="mt-1 text-xs text-[#71857d]">Try another search.</p>
-            </div>
-          )}
-        </section>
+                    onClick={() => openAdminDefinition(entry, BUILDER_LAYOUTS.PROPOSED)}
+                    className="mt-4 block w-full rounded-lg text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#4F726B] disabled:cursor-not-allowed"
+                  >
+                    <h2 className="text-lg font-semibold leading-snug text-[#17372e]">{group.label}</h2>
+                    {item.title !== group.label ? <p className="mt-1 line-clamp-2 text-sm text-[#60786f]">{item.title || item.id}</p> : null}
+                    <div className="mt-4 flex flex-wrap items-center gap-2">
+                      <StatusBadge status={entry.source === "builtIn" ? "template" : item.status} />
+                      <span className="text-xs text-[#71857d]">{counts.pageCount} sections · {counts.questionCount} questions</span>
+                    </div>
+                    <span className="mt-5 inline-flex items-center gap-1 text-sm font-semibold text-[#2b5f4d]">Open questionnaire <ChevronRight className="h-4 w-4" /></span>
+                  </button>
+                  {group.others.length ? (
+                    <details className="mt-5 border-t border-[#e8eeeb] pt-3">
+                      <summary className="cursor-pointer text-xs font-semibold text-[#4d6b60]">Other questionnaires ({group.others.length})</summary>
+                      <div className="mt-3 space-y-2">
+                        {group.others.map((other) => (
+                          <div key={other.key} className="flex items-center gap-2 rounded-lg border border-[#e8eeeb] p-2">
+                            <button type="button" disabled={isBusy} onClick={() => openAdminDefinition(other, BUILDER_LAYOUTS.PROPOSED)} className="min-w-0 flex-1 rounded text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#4F726B] disabled:cursor-not-allowed">
+                              <span className="block truncate text-xs font-medium text-[#24453b]">{other.definition.title || other.definition.id}</span>
+                              <StatusBadge status={other.source === "builtIn" ? "template" : other.definition.status} />
+                            </button>
+                            <QuestionnaireRowMenu
+                              entry={other}
+                              open={openRowMenuKey === other.key}
+                              onToggle={() => setOpenRowMenuKey((current) => (current === other.key ? "" : other.key))}
+                              onClose={() => setOpenRowMenuKey("")}
+                              disabled={isBusy}
+                              onEdit={() => openAdminDefinition(other, BUILDER_LAYOUTS.PROPOSED)}
+                              onEditClassic={() => openAdminDefinition(other, BUILDER_LAYOUTS.CURRENT)}
+                              onMakeLive={() => makeLibraryDefinitionLive(other)}
+                              onDelete={() => deleteLibraryDefinition(other)}
+                            />
+                          </div>
+                        ))}
+                      </div>
+                    </details>
+                  ) : null}
+                </article>
+              );
+            })}
+          </section>
+        ) : (
+          <div className="rounded-2xl border border-[#dbe7e1] bg-white px-6 py-16 text-center">
+            <FileText className="mx-auto h-9 w-9 text-[#8aa099]" />
+            <p className="mt-3 text-sm font-semibold text-[#17372e]">No matching visa types</p>
+            <p className="mt-1 text-xs text-[#71857d]">Try another search.</p>
+          </div>
+        )}
 
         <p className="flex items-center gap-2 text-xs text-[#71857d]">
           <Copy className="h-4 w-4" />
@@ -5457,25 +5512,11 @@ export default function AdminQuestionnaireBuilder({
             {definition ? (
               <div className="flex flex-wrap gap-2">
                 <Button type="button" variant="outline" className="border-[#cfddd6] bg-white text-[#38564b]" disabled={isBusy} onClick={copyDefinitionAsTest}><Copy />Copy as draft</Button>
-                <Button type="button" variant="outline" className="border-[#cfddd6] bg-white text-[#38564b]" disabled={isBusy || !isDirty || !savedDefinition} onClick={discardDefinitionChanges}>Cancel changes</Button>
-                <Button type="button" className="bg-[#4F726B] text-white hover:bg-[#3d625a]" disabled={isBusy || !isDirty} onClick={() => saveDefinition()}>{isSaving ? <Loader2 className="animate-spin" /> : <Save />}Save changes</Button>
                 {definition.status !== "active" ? <Button type="button" className="bg-[#173f35] text-white hover:bg-[#102f28]" disabled={isBusy} onClick={() => saveDefinition("active")}>{definition.status === "archived" ? <RotateCcw /> : <Send />}{definition.status === "archived" ? "Reactivate" : "Make active"}</Button> : null}
               </div>
             ) : null}
           </div>
         </header>
-
-          {editorLayout === BUILDER_LAYOUTS.PROPOSED ? (
-            <div data-testid="proposed-layout-notice" className="flex flex-col gap-3 rounded-xl border border-[#cfe0d7] bg-[#f2f8f5] px-4 py-3 text-sm text-[#45685d] sm:flex-row sm:items-center sm:justify-between">
-              <span className="flex items-start gap-2">
-                <Eye className="mt-0.5 h-4 w-4 shrink-0" />
-                <span><strong className="text-[#24453b]">Design preview.</strong> This client-style view uses the same questionnaire and save controls as the current layout.</span>
-              </span>
-              <button type="button" className="shrink-0 text-left text-xs font-semibold text-[#2b5f4d] underline underline-offset-4" onClick={() => changeEditorLayout(BUILDER_LAYOUTS.CURRENT)}>
-                Return to current layout
-              </button>
-            </div>
-          ) : null}
 
           {savedQuestionnairesError ? (
             <div role="alert" className="flex items-start gap-3 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800"><CircleAlert className="mt-0.5 h-4 w-4 shrink-0" /><span>{savedQuestionnairesError}</span></div>
@@ -5897,8 +5938,6 @@ export default function AdminQuestionnaireBuilder({
                         <div className="flex flex-col gap-3 border-t border-[#e0e7e3] bg-[#fbfcfb] px-5 py-5 sm:flex-row sm:items-center sm:justify-between sm:px-8">
                           <Button type="button" variant="outline" className="border-[#d2dfd8] bg-white text-[#38564b]" disabled={isBusy || !adjacentPage(-1)} onClick={() => { const page = adjacentPage(-1); setActivePageId(page.id); setActiveQuestionId(page.questions?.[0]?.id || ""); setQuestionEditorOpen(false); setSectionSettingsOpen(false); }}><ArrowLeft />Previous section</Button>
                           <div className="flex flex-wrap items-center justify-end gap-2">
-                            <span className="mr-2 text-xs text-[#748880]">{isDirty ? "Draft changes not saved" : "All changes saved"}</span>
-                            <Button type="button" variant="outline" className="border-[#d2dfd8] bg-white text-[#38564b]" disabled={isBusy || !isDirty} onClick={() => saveDefinition()}>{isSaving ? <Loader2 className="animate-spin" /> : <Save />}Save changes</Button>
                             <Button type="button" className="bg-[#4F726B] text-white hover:bg-[#3d625a]" disabled={isBusy || !adjacentPage(1)} onClick={() => { const page = adjacentPage(1); setActivePageId(page.id); setActiveQuestionId(page.questions?.[0]?.id || ""); setQuestionEditorOpen(false); setSectionSettingsOpen(false); }}>Next section<ChevronRight /></Button>
                           </div>
                         </div>
@@ -6204,6 +6243,7 @@ export default function AdminQuestionnaireBuilder({
               </div>
             </fieldset>
           )}
+          {definition ? <BuilderSaveActions isBusy={isBusy} isDirty={isDirty} isSaving={isSaving} savedDefinition={savedDefinition} onCancel={discardDefinitionChanges} onSave={() => saveDefinition()} /> : null}
         </div>
     );
   }
@@ -6409,24 +6449,6 @@ export default function AdminQuestionnaireBuilder({
                   </p>
                 </div>
                 <div className="flex flex-wrap gap-2">
-                  <Button
-                    type="button"
-                    variant="outline"
-                    className="border-[#d7e4de] bg-white text-[#38564b]"
-                    disabled={isSaving || isDeleting || !isDirty || !savedDefinition}
-                    onClick={discardDefinitionChanges}
-                  >
-                    Cancel changes
-                  </Button>
-                  <Button
-                    type="button"
-                    className="bg-[#4F726B] text-white hover:bg-[#3f625a]"
-                    disabled={isSaving || isDeleting || !isDirty}
-                    onClick={() => saveDefinition()}
-                  >
-                    {isSaving ? <Loader2 className="animate-spin" /> : <Save />}
-                    Save
-                  </Button>
                   <Button
                     type="button"
                     variant="outline"
@@ -7181,6 +7203,7 @@ export default function AdminQuestionnaireBuilder({
             ) : null}
           </fieldset>
         )}
+        {definition ? <BuilderSaveActions isBusy={isBusy} isDirty={isDirty} isSaving={isSaving} savedDefinition={savedDefinition} onCancel={discardDefinitionChanges} onSave={() => saveDefinition()} /> : null}
       </div>
     </div>
   );

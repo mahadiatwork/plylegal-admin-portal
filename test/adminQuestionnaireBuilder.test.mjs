@@ -720,7 +720,7 @@ test("copy as test creates a separate draft and saving posts it without mutating
   assert.ok(text(harness.tree).includes("Draft copy created"));
   assert.equal(harness.maybeControl("questionnaire-id"), undefined, "the generated ID stays hidden");
 
-  await harness.button("Save").props.onClick();
+  await harness.button("Save changes").props.onClick();
   harness.render();
 
   const postCall = calls.find(({ url, options }) =>
@@ -773,7 +773,7 @@ test("Add questionnaire copies an existing questionnaire into a separate draft",
   assert.equal(calls.some(({ options }) => options.method === "POST"), false);
   assert.deepEqual(definition, original);
 
-  await harness.button("Save").props.onClick();
+  await harness.button("Save changes").props.onClick();
   harness.render();
   const post = calls.find(({ url, options }) => url === "/api/questionnaire-definitions" && options.method === "POST");
   assert.ok(post);
@@ -903,7 +903,7 @@ test("previously absent legacy help and placeholder fields are enabled and promo
   });
   harness.render();
 
-  await harness.button("Save").props.onClick();
+  await harness.button("Save changes").props.onClick();
   const saveCall = calls.find(({ url, options }) =>
     url === `/api/questionnaire-definitions/${definition.id}` && options.method === "PUT"
   );
@@ -994,7 +994,7 @@ test("embedded edits serialize hidden choice and condition values while preservi
   });
   harness.render();
 
-  await harness.button("Save").props.onClick();
+  await harness.button("Save changes").props.onClick();
   harness.render();
   assert.equal(
     text(harness.tree).includes("Questionnaire saved. Changes are now available to clients."),
@@ -1144,7 +1144,7 @@ test("nested follow-up and record controls save structural edits without exposin
   });
   harness.render();
 
-  await harness.button("Save").props.onClick();
+  await harness.button("Save changes").props.onClick();
   const saveCall = calls.find(({ url, options }) =>
     url === "/api/questionnaire-definitions/nested-legacy-questionnaire" && options.method === "PUT"
   );
@@ -1210,7 +1210,7 @@ test("adding an answer choice to a legacy page promotes it to the dynamic render
   assert.equal(harness.maybeControl("question-id"), undefined);
   assert.equal(harness.maybeControl("question-key"), undefined);
 
-  await harness.button("Save").props.onClick();
+  await harness.button("Save changes").props.onClick();
   const saveCall = calls.find(({ url, options }) =>
     url === "/api/questionnaire-definitions/legacy-questionnaire" && options.method === "PUT"
   );
@@ -1237,7 +1237,7 @@ test("editing an existing choice label promotes the page so that field-specific 
   firstChoice.props.onChange({ target: { value: "Updated first choice" } });
   harness.render();
 
-  await harness.button("Save").props.onClick();
+  await harness.button("Save changes").props.onClick();
   const saveCall = calls.find(({ url, options }) =>
     url === "/api/questionnaire-definitions/legacy-choice-label-questionnaire"
     && options.method === "PUT"
@@ -1255,7 +1255,7 @@ test("CRM synchronization panel writes metadata.crm without dropping other metad
   definition.status = "draft";
   const { harness, calls } = await mountBuilder(t, { definition, embeddedInMatter: false });
 
-  await chooseRowAction(harness, /^(Edit in classic layout|Use template (classic layout))$/);
+  await chooseRowAction(harness, /^(Edit in old layout|Use template in old layout)$/);
   harness.render();
   harness.control("Edit Original question text?").props.onClick();
   harness.render();
@@ -1287,7 +1287,39 @@ test("the questionnaire library opens from the complete list payload without a d
   );
 });
 
-test("the proposed questionnaire layout can be presented without removing the current layout", async (t) => {
+test("the visa grid groups questionnaires and opens the current layout with save actions at the bottom", async (t) => {
+  const backup = { ...richDefinition(), id: "backup-482", title: "Older 482", status: "archived" };
+  const employerNomination = { ...richDefinition(), id: "live-186", title: "Employer Nomination Visa (186)", visaContexts: ["186"] };
+  const { harness, replacedUrls } = await mountBuilder(t, {
+    initialLayout: "proposed",
+    initialView: "list",
+    extraDefinitions: [backup, employerNomination],
+  });
+
+  const cards = harness.nodes().filter((node) => node.props?.["data-testid"] === "visa-type-card");
+  assert.equal(cards.length, 2, "one card is shown for each visa audience in the list");
+  const skillsCard = cards.find((card) => text(card).includes("Skills in Demand (Subclass 482)"));
+  assert.ok(text(skillsCard).includes("Other questionnaires (1)"), "older versions remain accessible within their visa card");
+
+  await harness.control("Open visa type Skills in Demand (Subclass 482)").props.onClick();
+  harness.render();
+  assert.equal(replacedUrls.at(-1), "/matter/app-123/questionnaire-builder?layout=proposed");
+  assert.equal(harness.button("Current layout").props["aria-pressed"], true);
+
+  for (const layout of ["Current layout", "Old layout"]) {
+    if (layout === "Old layout") {
+      harness.button(layout).props.onClick();
+      harness.render();
+    }
+    const footer = harness.find((node) => node.props?.["aria-label"] === "Questionnaire changes");
+    const saveButtons = harness.nodes().filter((node) => node.type === "button" && text(node) === "Save changes");
+    assert.equal(saveButtons.length, 1, `${layout} has one save control`);
+    assert.ok([...walk(footer)].some((node) => node.type === "button" && text(node) === "Save changes"), `${layout} keeps save in the bottom action bar`);
+    assert.ok([...walk(footer)].some((node) => node.type === "button" && text(node) === "Cancel changes"));
+  }
+});
+
+test("the current questionnaire layout can be switched to the old layout", async (t) => {
   const { harness, replacedUrls } = await mountBuilder(t, {
     embeddedInMatter: false,
     routes: questionnaireRoutes,
@@ -1296,9 +1328,8 @@ test("the proposed questionnaire layout can be presented without removing the cu
   await chooseRowAction(harness, /^(Edit|Use template)$/);
   harness.render();
 
-  assert.equal(harness.button("Proposed layout").props["aria-pressed"], true);
+  assert.equal(harness.button("Current layout").props["aria-pressed"], true);
   assert.equal(replacedUrls.at(-1), "/admin/questionnaires?layout=proposed");
-  assert.ok(text(harness.tree).includes("Design preview."));
   assert.ok(text(harness.tree).includes("1 section"));
   assert.equal(
     harness.maybeControl("questionnaire-page-group"),
@@ -1306,27 +1337,25 @@ test("the proposed questionnaire layout can be presented without removing the cu
     "the client-style stepper should replace the current group dropdown only in the proposed view"
   );
 
-  harness.button("Current layout").props.onClick();
+  harness.button("Old layout").props.onClick();
   harness.render();
 
-  assert.equal(harness.button("Current layout").props["aria-pressed"], true);
+  assert.equal(harness.button("Old layout").props["aria-pressed"], true);
   assert.equal(replacedUrls.at(-1), "/admin/questionnaires?layout=current");
   assert.ok(
     harness.control("questionnaire-page-group"),
     "the existing questionnaire group dropdown should remain available in the current view"
   );
-  assert.equal(text(harness.tree).includes("Design preview."), false);
 });
 
-test("the matter builder switches between its questionnaire list and the new layout", async (t) => {
+test("the matter builder switches between its visa grid and both layouts", async (t) => {
   const { harness, replacedUrls } = await mountBuilder(t, { routes: questionnaireRoutes });
 
   assert.ok(harness.control("embedded-questionnaire-page-group"));
-  harness.button("Proposed layout").props.onClick();
+  harness.button("Current layout").props.onClick();
   harness.render();
 
   assert.equal(replacedUrls.at(-1), "/matter/app-123/questionnaire-builder?layout=proposed");
-  assert.ok(text(harness.tree).includes("Design preview."));
   assert.equal(harness.maybeControl("embedded-questionnaire-page-group"), undefined);
 
   await harness.button("Visa questionnaires").props.onClick();
@@ -1334,21 +1363,21 @@ test("the matter builder switches between its questionnaire list and the new lay
 
   assert.equal(replacedUrls.at(-1), "/matter/app-123/questionnaire-builder?layout=proposed&view=list");
   assert.ok(rowActionToggles(harness).length, "Expected the questionnaire list with row actions");
+  assert.ok(harness.find((node) => node.props?.["aria-label"] === "Visa types"));
   assert.equal(harness.maybeControl("embedded-questionnaire-page-group"), undefined);
-  assert.equal(text(harness.tree).includes("Design preview."), false);
 
   await chooseRowAction(harness, /^(Edit|Use template)$/);
   harness.render();
   assert.equal(replacedUrls.at(-1), "/matter/app-123/questionnaire-builder?layout=proposed");
-  assert.ok(text(harness.tree).includes("Design preview."));
+  assert.equal(harness.button("Current layout").props["aria-pressed"], true);
 
-  harness.button("Current layout").props.onClick();
+  harness.button("Old layout").props.onClick();
   harness.render();
   await harness.button("Visa questionnaires").props.onClick();
   harness.render();
   assert.equal(replacedUrls.at(-1), "/matter/app-123/questionnaire-builder?layout=current&view=list");
   assert.ok(rowActionToggles(harness).length, "Expected the questionnaire list with row actions");
-  await chooseRowAction(harness, /^(Edit in classic layout|Use template (classic layout))$/);
+  await chooseRowAction(harness, /^(Edit in old layout|Use template in old layout)$/);
   harness.render();
   assert.equal(replacedUrls.at(-1), "/matter/app-123/questionnaire-builder?layout=current");
   assert.ok(harness.control("embedded-questionnaire-page-group"));
@@ -1357,7 +1386,7 @@ test("the matter builder switches between its questionnaire list and the new lay
 test("a matter questionnaire list link opens the list directly", async (t) => {
   const { harness } = await mountBuilder(t, { initialLayout: "proposed", initialView: "list" });
   assert.ok(rowActionToggles(harness).length, "Expected the questionnaire list with row actions");
-  assert.equal(text(harness.tree).includes("Design preview."), false);
+  assert.ok(harness.find((node) => node.props?.["aria-label"] === "Visa types"));
 });
 
 test("creating a questionnaire from the matter list returns to the selected editor layout", async (t) => {
@@ -1371,13 +1400,13 @@ test("creating a questionnaire from the matter list returns to the selected edit
   await harness.button("Create questionnaire").props.onClick();
   harness.render();
 
-  assert.ok(text(harness.tree).includes("Design preview."));
+  assert.equal(harness.button("Current layout").props["aria-pressed"], true);
   assert.equal(replacedUrls.at(-1), "/matter/app-123/questionnaire-builder?layout=proposed");
 });
 
 test("returning to the list keeps unsaved changes when discard is cancelled", async (t) => {
   const { harness, replacedUrls } = await mountBuilder(t, { confirm: () => false });
-  harness.button("Proposed layout").props.onClick();
+  harness.button("Current layout").props.onClick();
   harness.render();
   harness.control("Edit section title and description").props.onClick();
   harness.render();
@@ -1386,14 +1415,14 @@ test("returning to the list keeps unsaved changes when discard is cancelled", as
   harness.button("Visa questionnaires").props.onClick();
   harness.render();
 
-  assert.ok(text(harness.tree).includes("Design preview."));
+  assert.equal(harness.button("Current layout").props["aria-pressed"], true);
   assert.equal(harness.control("proposed-page-intro").props.value, "Unsaved description ");
   assert.equal(replacedUrls.at(-1), "/matter/app-123/questionnaire-builder?layout=proposed");
 });
 
 test("the proposed section description keeps spaces while typing", async (t) => {
   const { harness, calls } = await mountBuilder(t, { routes: questionnaireRoutes });
-  harness.button("Proposed layout").props.onClick();
+  harness.button("Current layout").props.onClick();
   harness.render();
   harness.control("Edit section title and description").props.onClick();
   harness.render();

@@ -7,5 +7,5 @@ export default async function AdminQuestionnairesPage({ searchParams }) {
   const query = await searchParams;
   const requestedLayout = Array.isArray(query?.layout) ? query.layout[0] : query?.layout;
 
-  return <AdminQuestionnaireBuilder initialLayout={requestedLayout} />;
+  return <AdminQuestionnaireBuilder initialLayout={requestedLayout || "proposed"} />;
 }

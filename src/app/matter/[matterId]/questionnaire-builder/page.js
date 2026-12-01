@@ -9,5 +9,5 @@ export default async function MatterQuestionnaireBuilderPage({ params, searchPar
   const requestedLayout = Array.isArray(query?.layout) ? query.layout[0] : query?.layout;
   const requestedView = Array.isArray(query?.view) ? query.view[0] : query?.view;
 
-  return <AdminQuestionnaireBuilder embeddedInMatter initialLayout={requestedLayout} initialView={requestedView} />;
+  return <AdminQuestionnaireBuilder embeddedInMatter initialLayout={requestedLayout || "proposed"} initialView={requestedView || "list"} />;
 }
