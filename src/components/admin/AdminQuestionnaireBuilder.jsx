@@ -5387,16 +5387,16 @@ export default function AdminQuestionnaireBuilder({
             Loading questionnaires…
           </div>
         ) : visaLibraryGroups.length ? (
-          <section aria-label="Visa types" className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
+          <section aria-label="Visa types" className="grid items-start gap-3 md:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4">
             {visaLibraryGroups.map((group) => {
               const entry = group.primary;
               const item = entry.definition;
               const counts = definitionCounts(item);
               return (
-                <article key={group.key} data-testid="visa-type-card" className="min-w-0 rounded-2xl border border-[#dbe7e1] bg-white p-5 shadow-sm transition-shadow hover:shadow-md">
+                <article key={group.key} data-testid="visa-type-card" className="min-w-0 rounded-2xl border border-[#dbe7e1] bg-white p-4 shadow-sm transition-shadow hover:shadow-md">
                   <div className="flex items-start justify-between gap-3">
-                    <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-[#e8f4ee] text-[#4F726B]">
-                      <FileText className="h-5 w-5" />
+                    <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-[#e8f4ee] text-[#4F726B]">
+                      <FileText className="h-4 w-4" />
                     </span>
                     <QuestionnaireRowMenu
                       entry={entry}
@@ -5415,18 +5415,18 @@ export default function AdminQuestionnaireBuilder({
                     aria-label={`Open visa type ${group.label}`}
                     disabled={isBusy}
                     onClick={() => openAdminDefinition(entry, BUILDER_LAYOUTS.PROPOSED)}
-                    className="mt-4 block w-full rounded-lg text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#4F726B] disabled:cursor-not-allowed"
+                    className="mt-3 block w-full rounded-lg text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#4F726B] disabled:cursor-not-allowed"
                   >
-                    <h2 className="text-lg font-semibold leading-snug text-[#17372e]">{group.label}</h2>
+                    <h2 className="text-base font-semibold leading-snug text-[#17372e]">{group.label}</h2>
                     {item.title !== group.label ? <p className="mt-1 line-clamp-2 text-sm text-[#60786f]">{item.title || item.id}</p> : null}
-                    <div className="mt-4 flex flex-wrap items-center gap-2">
+                    <div className="mt-3 flex flex-wrap items-center gap-2">
                       <StatusBadge status={entry.source === "builtIn" ? "template" : item.status} />
                       <span className="text-xs text-[#71857d]">{counts.pageCount} sections · {counts.questionCount} questions</span>
                     </div>
-                    <span className="mt-5 inline-flex items-center gap-1 text-sm font-semibold text-[#2b5f4d]">Open questionnaire <ChevronRight className="h-4 w-4" /></span>
+                    <span className="mt-3 inline-flex items-center gap-1 text-sm font-semibold text-[#2b5f4d]">Open questionnaire <ChevronRight className="h-4 w-4" /></span>
                   </button>
                   {group.others.length ? (
-                    <details className="mt-5 border-t border-[#e8eeeb] pt-3">
+                    <details className="mt-4 border-t border-[#e8eeeb] pt-3">
                       <summary className="cursor-pointer text-xs font-semibold text-[#4d6b60]">Other questionnaires ({group.others.length})</summary>
                       <div className="mt-3 space-y-2">
                         {group.others.map((other) => (
