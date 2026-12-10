@@ -14,6 +14,7 @@ import { applyQuestionnaireBuiltInPartnerEnrichment, finalizePartnerEnrichment, 
 import { getQuestionnaireWorkflowPages } from './questionnaireWorkflowPages.js';
 import { applyDynamicParity } from './questionnaireDynamicParity.js';
 import { TEMPORARY_WORK_CERTIFIED_ROUTES, TEMPORARY_WORK_PARITY_RULES } from './questionnaireBuiltInTemporaryWorkDynamic.js';
+import { PROTECTION_CERTIFIED_ROUTES, PROTECTION_PARITY_RULES, enrichProtectionTravelHistoryPage } from './questionnaireBuiltInProtectionDynamic.js';
 
 export const QUESTIONNAIRE_LEGACY_CATALOG_VERSION = 7;
 
@@ -132,6 +133,12 @@ function builtInDefinition(visaType, visaContext, title) {
     if (/\/(?:main-applicant|spouse-partner|children\/[^/]+)\/details$/.test(page.route)) page.metadata.titleIncludesPerson = true;
     page.questions.forEach(preserveDisplayBaseline);
   });
+  if (visaType === 'protection') {
+    pages = applyDynamicParity(pages.map(enrichProtectionTravelHistoryPage), {
+      rulesByRoute: PROTECTION_PARITY_RULES,
+      certifiedRoutes: PROTECTION_CERTIFIED_ROUTES,
+    });
+  }
   if (visaType === 'temporary-work') {
     pages = applyDynamicParity(pages, {
       rulesByRoute: TEMPORARY_WORK_PARITY_RULES,
