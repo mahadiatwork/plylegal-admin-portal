@@ -1,6 +1,7 @@
 "use client";
 
-import { CircleAlert } from "lucide-react";
+import { useMemo, useState } from "react";
+import { ChevronDown, ChevronRight, CircleAlert } from "lucide-react";
 import { groupChangesBySection } from "@/lib/questionnaireChangeSummary";
 
 const KIND_STYLES = {
@@ -84,31 +85,123 @@ function ChangeRow({ change }) {
   );
 }
 
-/** The grouped, human-readable list of changes: one card per section, thin dividers between rows. */
+const groupKey = (group) => group.sectionId || "__questionnaire__";
+
+/**
+ * The grouped list of changes. A tab row at the top filters it: All, only the changes that need
+ * a careful look, or one section. In "All" every section can be collapsed or expanded.
+ */
 export function ChangeList({ changes }) {
-  const groups = groupChangesBySection(changes || []);
+  const groups = useMemo(() => groupChangesBySection(changes || []), [changes]);
+  const riskyCount = useMemo(() => (changes || []).filter((change) => change.risky).length, [changes]);
+  const [filter, setFilter] = useState("all");
+  const [openKeys, setOpenKeys] = useState(() => new Set(groups.length <= 3 ? groups.map(groupKey) : []));
+
   if (!groups.length) return null;
+
+  const activeFilter = filter === "all" || filter === "risky" || groups.some((group) => groupKey(group) === filter) ? filter : "all";
+  const showAll = activeFilter === "all";
+
+  let visible = groups;
+  if (activeFilter === "risky") {
+    visible = groups
+      .map((group) => ({ ...group, changes: group.changes.filter((change) => change.risky) }))
+      .filter((group) => group.changes.length);
+  } else if (!showAll) {
+    visible = groups.filter((group) => groupKey(group) === activeFilter);
+  } else {
+    // Sections that contain something risky come first, and risky rows lead inside each section.
+    const hasRisk = (group) => group.changes.some((change) => change.risky);
+    visible = [...groups]
+      .map((group) => ({ ...group, changes: [...group.changes].sort((a, b) => Number(Boolean(b.risky)) - Number(Boolean(a.risky))) }))
+      .sort((a, b) => Number(hasRisk(b)) - Number(hasRisk(a)));
+  }
+
+  const tabs = [
+    { key: "all", label: "All", count: (changes || []).length },
+    ...(riskyCount ? [{ key: "risky", label: "Needs a look", count: riskyCount, risky: true }] : []),
+    ...groups.map((group) => ({ key: groupKey(group), label: group.sectionTitle, count: group.changes.length })),
+  ];
+
+  function toggle(key) {
+    setOpenKeys((current) => {
+      const next = new Set(current);
+      if (next.has(key)) next.delete(key); else next.add(key);
+      return next;
+    });
+  }
+
   return (
-    <div className="space-y-3">
-      {groups.map((group) => {
-        const badge = sectionBadge(group.changes);
-        const rows = group.changes.filter((change) => !(change.scope === "section" && (change.kind === "added" || change.kind === "removed")));
-        return (
-          <section key={group.sectionId || "__questionnaire__"} aria-label={group.sectionTitle} className="overflow-hidden rounded-xl border border-[#e1ebe6] bg-white">
-            <header className="flex items-center justify-between gap-3 border-b border-[#e1ebe6] bg-[#f6faf8] px-4 py-2">
-              <h4 className="min-w-0 break-words text-sm font-semibold text-[#17372e]">{group.sectionTitle}</h4>
-              {badge ? <span className={`shrink-0 rounded-full border px-2 py-0.5 text-[11px] font-semibold ${badge.className}`}>{badge.label}</span> : null}
-            </header>
-            {rows.length ? (
-              <ul className="divide-y divide-[#eef3f0]">
-                {rows.map((change, index) => <ChangeRow key={change.id || `${change.scope}-${index}`} change={change} />)}
-              </ul>
-            ) : (
-              <p className="px-4 py-2.5 text-sm text-[#60786f]">{group.changes[0]?.summary}</p>
-            )}
-          </section>
-        );
-      })}
+    <div>
+      <div className="sticky top-0 z-10 -mx-1 mb-3 bg-white/95 px-1 pb-2 pt-1 backdrop-blur">
+        <div role="tablist" aria-label="Show changes for" className="flex max-h-24 flex-wrap gap-1.5 overflow-y-auto">
+          {tabs.map((tab) => {
+            const selected = activeFilter === tab.key;
+            return (
+              <button
+                key={tab.key}
+                type="button"
+                role="tab"
+                aria-selected={selected}
+                onClick={() => setFilter(tab.key)}
+                className={`max-w-[16rem] truncate rounded-full border px-3 py-1 text-xs font-medium transition-colors ${
+                  selected
+                    ? "border-[#4F726B] bg-[#4F726B] text-white"
+                    : tab.risky
+                      ? "border-amber-200 bg-amber-50 text-amber-900 hover:bg-amber-100"
+                      : "border-[#d7e4de] bg-white text-[#38564b] hover:bg-[#e8f4ee]"
+                }`}
+                title={tab.label}
+              >
+                {tab.label} <span className={selected ? "text-white/80" : "text-[#71857d]"}>{tab.count}</span>
+              </button>
+            );
+          })}
+        </div>
+        {showAll && groups.length > 1 ? (
+          <div className="mt-2 flex gap-3 text-xs">
+            <button type="button" className="text-[#4F726B] underline-offset-2 hover:underline" onClick={() => setOpenKeys(new Set(groups.map(groupKey)))}>Expand all</button>
+            <button type="button" className="text-[#4F726B] underline-offset-2 hover:underline" onClick={() => setOpenKeys(new Set())}>Collapse all</button>
+          </div>
+        ) : null}
+      </div>
+
+      <div className="space-y-3">
+        {visible.map((group) => {
+          const key = groupKey(group);
+          const badge = sectionBadge(group.changes);
+          const rows = group.changes.filter((change) => !(change.scope === "section" && (change.kind === "added" || change.kind === "removed")));
+          const open = !showAll || openKeys.has(key);
+          const riskInGroup = group.changes.filter((change) => change.risky).length;
+          const Chevron = open ? ChevronDown : ChevronRight;
+          return (
+            <section key={key} aria-label={group.sectionTitle} className="overflow-hidden rounded-xl border border-[#e1ebe6] bg-white">
+              <button
+                type="button"
+                aria-expanded={open}
+                disabled={!showAll}
+                onClick={() => toggle(key)}
+                className="flex w-full items-center gap-2 border-b border-[#e1ebe6] bg-[#f6faf8] px-4 py-2 text-left disabled:cursor-default"
+              >
+                <Chevron className={`h-4 w-4 shrink-0 text-[#60786f] ${showAll ? "" : "opacity-0"}`} aria-hidden="true" />
+                <h4 className="min-w-0 flex-1 break-words text-sm font-semibold text-[#17372e]">{group.sectionTitle}</h4>
+                {riskInGroup ? <span className="shrink-0 rounded-full border border-amber-200 bg-amber-50 px-2 py-0.5 text-[11px] font-semibold text-amber-800">{riskInGroup} to check</span> : null}
+                {badge ? <span className={`shrink-0 rounded-full border px-2 py-0.5 text-[11px] font-semibold ${badge.className}`}>{badge.label}</span> : null}
+                <span className="shrink-0 text-xs text-[#71857d]">{group.changes.length} {group.changes.length === 1 ? "change" : "changes"}</span>
+              </button>
+              {open ? (
+                rows.length ? (
+                  <ul className="divide-y divide-[#eef3f0]">
+                    {rows.map((change, index) => <ChangeRow key={change.id || `${change.scope}-${index}`} change={change} />)}
+                  </ul>
+                ) : (
+                  <p className="px-4 py-2.5 text-sm text-[#60786f]">{group.changes[0]?.summary}</p>
+                )
+              ) : null}
+            </section>
+          );
+        })}
+      </div>
     </div>
   );
 }

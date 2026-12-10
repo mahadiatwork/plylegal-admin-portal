@@ -20,7 +20,6 @@ export function PublishReviewDialog({ review, onCancel, onConfirm }) {
   const needsNote = hasChanges;
   const noteOk = !needsNote || note.trim().length >= 3;
   const risky = (comparison?.changes || []).filter((change) => change.risky);
-  const others = (comparison?.changes || []).filter((change) => !change.risky);
 
   useEffect(() => {
     noteRef.current?.focus();
@@ -71,20 +70,7 @@ export function PublishReviewDialog({ review, onCancel, onConfirm }) {
 
         <div className="min-h-0 flex-1 space-y-5 overflow-y-auto bg-white px-6 py-4">
           {live && hasChanges ? (
-            <>
-              {risky.length ? (
-                <div>
-                  <h3 className="mb-2 text-sm font-semibold text-amber-900">Needs a careful look</h3>
-                  <ChangeList changes={risky} />
-                </div>
-              ) : null}
-              {others.length ? (
-                <div>
-                  <h3 className="mb-2 text-sm font-semibold text-[#17372e]">{risky.length ? "Everything else" : "What will change"}</h3>
-                  <ChangeList changes={others} />
-                </div>
-              ) : null}
-            </>
+            <ChangeList changes={comparison.changes} />
           ) : live ? (
             <p className="rounded-lg border border-[#e1ebe6] bg-[#f6faf8] px-3 py-3 text-sm text-[#2f4a41]">
               This version is identical to the live questionnaire. Nothing will change for clients.
