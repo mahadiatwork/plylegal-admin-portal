@@ -27,6 +27,7 @@ import {
   Pencil,
   Pilcrow,
   Plus,
+  History,
   RefreshCw,
   RotateCcw,
   Save,
@@ -131,6 +132,10 @@ import {
   isCopyableMainApplicantSection,
 } from "@/lib/questionnaireSectionCopy";
 import { useDialogs } from "@/components/ui/confirm-dialog";
+import { PublishReviewDialog } from "@/components/admin/PublishReviewDialog";
+import { QuestionnaireVersionHistory } from "@/components/admin/QuestionnaireVersionHistory";
+import { compareQuestionnaires } from "@/lib/questionnaireChangeSummary";
+import { findLiveDefinitionForAudience } from "@/lib/questionnairePublications";
 
 const QUESTION_TYPES = [
   ["text", "Short text"],
@@ -3033,6 +3038,9 @@ export default function AdminQuestionnaireBuilder({
 } = {}) {
   const matterData = useMatterData();
   const { confirm } = useDialogs();
+  const [publishReview, setPublishReview] = useState(null);
+  const publishReviewResolver = useRef(null);
+  const [versionHistoryOpen, setVersionHistoryOpen] = useState(false);
   const [definitions, setDefinitions] = useState([]);
   const [selectedId, setSelectedId] = useState("");
   const [definition, setDefinition] = useState(null);
@@ -4906,6 +4914,36 @@ export default function AdminQuestionnaireBuilder({
     });
   }
 
+  // Shows what would change compared with the live questionnaire and asks for a release note.
+  // Resolves to { note } when the person confirms, or null when they cancel. Read-only: it never saves anything.
+  function reviewBeforePublish(target) {
+    const live = findLiveDefinitionForAudience(definitions, target);
+    let comparison = null;
+    try {
+      comparison = live ? compareQuestionnaires(live, target) : null;
+    } catch {
+      comparison = null;
+    }
+    const contexts = target.visaContexts?.length ? target.visaContexts.join(", ") : "all contexts";
+    return new Promise((resolve) => {
+      publishReviewResolver.current = resolve;
+      setPublishReview({
+        target,
+        live,
+        comparison,
+        audience: `${target.visaType || "this visa type"} (${contexts})`,
+        reactivating: target.status === "archived",
+      });
+    });
+  }
+
+  function finishPublishReview(result) {
+    const resolve = publishReviewResolver.current;
+    publishReviewResolver.current = null;
+    setPublishReview(null);
+    if (resolve) resolve(result);
+  }
+
   async function saveDefinition(statusOverride = null) {
     if (jsonHasPendingEdits) {
       setError("Apply or discard the pending Advanced JSON edits before saving.");
@@ -4915,18 +4953,11 @@ export default function AdminQuestionnaireBuilder({
       setError("Questionnaire ID is required.");
       return;
     }
+    let releaseNote = "";
     if (statusOverride === "active") {
-      const contexts = definition.visaContexts?.length
-        ? definition.visaContexts.join(", ")
-        : "all contexts";
-      const confirmed = await confirm({
-        tone: "info",
-        title: `${definition.status === "archived" ? "Reactivate" : "Make active"} this questionnaire?`,
-        description: `“${definition.title || definition.id}” will become the questionnaire clients see for ${definition.visaType} (${contexts}).`,
-        details: ["The questionnaire that is active now for this audience will become inactive.", "You can reactivate it at any time."],
-        confirmLabel: definition.status === "archived" ? "Reactivate" : "Make active",
-      });
-      if (!confirmed) return;
+      const review = await reviewBeforePublish(normalizeDefinition({ ...definition, status: "active" }));
+      if (!review) return;
+      releaseNote = review.note;
     }
     try {
       setIsSaving(true);
@@ -4943,6 +4974,7 @@ export default function AdminQuestionnaireBuilder({
       const method = isCreating ? "POST" : "PUT";
       const payload = await apiRequest(url, {
         method,
+        ...(releaseNote ? { headers: { "x-release-note": encodeURIComponent(releaseNote) } } : {}),
         body: JSON.stringify({
           ...nextDefinition,
           revision: isCreating ? 0 : currentRevision,
@@ -5061,15 +5093,8 @@ export default function AdminQuestionnaireBuilder({
     const target = entry.definition;
     const title = target.title || target.id;
     const isInactive = target.status === "archived";
-    const confirmed = await confirm({
-      tone: "info",
-      title: isInactive ? "Reactivate this questionnaire?" : "Make this questionnaire active?",
-      description: `Clients for ${audienceLabel(target)} will see “${title}”.`,
-      details: ["The questionnaire that is active now will become inactive, so you can reactivate it at any time."],
-      confirmLabel: isInactive ? "Reactivate" : "Make active",
-    });
-    if (!confirmed) return;
-
+    const review = await reviewBeforePublish(target);
+    if (!review) return;
     try {
       setIsSaving(true);
       setError("");
@@ -5077,6 +5102,7 @@ export default function AdminQuestionnaireBuilder({
       // The server makes the currently active questionnaire for this audience inactive in the same transaction.
       await apiRequest(`/api/questionnaire-definitions/${encodeURIComponent(target.id)}`, {
         method: "PATCH",
+        ...(review.note ? { headers: { "x-release-note": encodeURIComponent(review.note) } } : {}),
         body: JSON.stringify({ status: "active", revision: Number(target.revision ?? 0) }),
       });
       await loadList(selectedId);
@@ -5491,6 +5517,16 @@ export default function AdminQuestionnaireBuilder({
               <RefreshCw className={`h-3.5 w-3.5 ${isLoading ? "animate-spin" : ""}`} />
               Refresh
             </Button>
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              className="text-[#4F726B] hover:bg-[#e8f4ee] hover:text-[#3d625a]"
+              onClick={() => setVersionHistoryOpen(true)}
+            >
+              <History className="h-3.5 w-3.5" />
+              Version history
+            </Button>
           </div>
         </div>
 
@@ -5593,6 +5629,8 @@ export default function AdminQuestionnaireBuilder({
         </p>
 
         {createQuestionnaireDialog}
+        {publishReview ? <PublishReviewDialog review={publishReview} onCancel={() => finishPublishReview(null)} onConfirm={(note) => finishPublishReview({ note })} /> : null}
+        {versionHistoryOpen ? <QuestionnaireVersionHistory activeDefinitions={definitions.filter((item) => item.status === "active")} onClose={() => setVersionHistoryOpen(false)} /> : null}
         {deleteQuestionDialog}
       </div>
     );
@@ -5602,6 +5640,8 @@ export default function AdminQuestionnaireBuilder({
     return (
       <div className="space-y-6">
         {createQuestionnaireDialog}
+        {publishReview ? <PublishReviewDialog review={publishReview} onCancel={() => finishPublishReview(null)} onConfirm={(note) => finishPublishReview({ note })} /> : null}
+        {versionHistoryOpen ? <QuestionnaireVersionHistory activeDefinitions={definitions.filter((item) => item.status === "active")} onClose={() => setVersionHistoryOpen(false)} /> : null}
         {deleteQuestionDialog}
         {newSectionDialogElement}
         {copySectionDialogElement}
@@ -6442,6 +6482,8 @@ export default function AdminQuestionnaireBuilder({
   return (
     <div className="space-y-6">
       {createQuestionnaireDialog}
+      {publishReview ? <PublishReviewDialog review={publishReview} onCancel={() => finishPublishReview(null)} onConfirm={(note) => finishPublishReview({ note })} /> : null}
+        {versionHistoryOpen ? <QuestionnaireVersionHistory activeDefinitions={definitions.filter((item) => item.status === "active")} onClose={() => setVersionHistoryOpen(false)} /> : null}
       {deleteQuestionDialog}
       {newSectionDialogElement}
       {copySectionDialogElement}

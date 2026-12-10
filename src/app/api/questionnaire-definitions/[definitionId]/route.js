@@ -20,6 +20,12 @@ import {
   serializeQuestionnaireDefinitionDoc,
   visaContextsOverlap,
 } from "@/lib/questionnaireDefinitions";
+import {
+  QUESTIONNAIRE_PUBLICATIONS_COLLECTION,
+  buildPublicationRecord,
+  publicationDocId,
+  readReleaseNoteHeader,
+} from "@/lib/questionnairePublications";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -283,6 +289,7 @@ async function updateDefinition(request, params, { replace }) {
     const body = await parseJsonBody(request);
     const expectedRevision = getExpectedRevision(request, body);
     let savedRecord = null;
+    const releaseNote = readReleaseNoteHeader(request.headers);
 
     await db.runTransaction(async (transaction) => {
       const currentSnap = await transaction.get(definitionRef);
@@ -378,6 +385,28 @@ async function updateDefinition(request, params, { replace }) {
         revisionRefFor(definitionId, savedRecord.revision),
         revisionSnapshot(savedRecord, definitionId, now)
       );
+      // Version history: record every time a questionnaire becomes the live one for its audience.
+      // Additive only; a problem here must never block publishing.
+      if (normalized.status === "active" && currentData.status !== "active") {
+        try {
+          transaction.set(
+            db.collection(QUESTIONNAIRE_PUBLICATIONS_COLLECTION)
+              .doc(publicationDocId(definitionId, savedRecord.revision)),
+            buildPublicationRecord({
+              before: publishedDefinition,
+              after: savedRecord,
+              definitionId,
+              revision: savedRecord.revision,
+              actor,
+              now,
+              releaseNote,
+              reactivated: currentData.status === "archived",
+            })
+          );
+        } catch (publicationError) {
+          console.error("Could not record questionnaire publication:", publicationError);
+        }
+      }
     });
 
     return NextResponse.json({
