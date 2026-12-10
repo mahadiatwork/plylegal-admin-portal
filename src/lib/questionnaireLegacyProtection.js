@@ -575,14 +575,14 @@ export function getLegacyQuestionnairePublishIssues(definition, previousDefiniti
     if (baseline.metadata?.renderer !== 'legacy') continue;
     if (page.metadata?.renderer !== 'legacy') {
       if (!matchesPublishedStructure(page)) {
-        issues.push(`${page.title}: this shipped page has not been certified for the dynamic renderer; create and verify a Test copy before requesting promotion`);
+        issues.push(`${page.title}: this page was changed in a way it doesn't support yet. Undo the layout change, or ask your developer to rebuild this page in the new system first.`);
       }
       continue;
     }
     const removalBaseline = applyQuestionRemovalsToBaseline(baseline, page);
     if (JSON.stringify(stable(pageContract(page))) !== JSON.stringify(stable(pageContract(removalBaseline)))) {
       if (!matchesPublishedStructure(page)) {
-        issues.push(`${page.title}: the built-in page's answer structure is preserved; edit its wording and option labels or restore the original structure before saving`);
+        issues.push(`${page.title}: you changed something that would affect clients' saved answers (a question type, required setting or choices). Undo that change, or keep only wording edits.`);
       }
     } else {
       issues.push(...ambiguousCopyIssues(page, removalBaseline));

@@ -135,6 +135,7 @@ import { useDialogs } from "@/components/ui/confirm-dialog";
 import { PublishReviewDialog } from "@/components/admin/PublishReviewDialog";
 import { QuestionnaireVersionHistory } from "@/components/admin/QuestionnaireVersionHistory";
 import { compareQuestionnaires } from "@/lib/questionnaireChangeSummary";
+import { describeBuilderError } from "@/lib/questionnaireFriendlyErrors";
 import { findLiveDefinitionForAudience } from "@/lib/questionnairePublications";
 
 const QUESTION_TYPES = [
@@ -145,7 +146,7 @@ const QUESTION_TYPES = [
   ["select", "Dropdown"],
   ["checkbox", "Checkbox"],
   ["dateParts", "Date (day / month / year)"],
-  ["repeater", "Repeating list / records"],
+  ["repeater", "Table where clients add rows"],
 ];
 
 const CONDITION_OPERATORS = [
@@ -2390,7 +2391,7 @@ function EmbeddedNestedQuestionEditor({
 const FOLLOW_UP_TRIGGER_TYPES = new Set(["yesNo", "radio", "select", "checkbox"]);
 // Triggers with more choices than this list only the answers that already have follow-ups.
 const FOLLOW_UP_ALL_BRANCHES_LIMIT = 4;
-const STRUCTURE_LOCKED_MESSAGE = "This built-in page is locked to its original answer structure until dynamic-renderer parity is certified. You can still edit wording and option labels.";
+const STRUCTURE_LOCKED_MESSAGE = "This page hasn't been rebuilt in the new system yet, so you can change its wording and choices but not its layout. To add or move questions, ask your developer to rebuild this page.";
 
 /** Answers a follow-up rule can name. Choices loaded at run time (optionsSource) cannot be listed. */
 function getTriggerChoices(question) {
@@ -2807,7 +2808,7 @@ function FollowUpQuestionsDialog({
         </header>
         {locked ? (
           <div className="border-b border-amber-200 bg-amber-50 px-5 py-2.5 text-sm text-amber-800 sm:px-6">
-            You can edit wording and remove questions from this page. Adding or moving follow-ups and changing when they appear requires the dynamic form.
+            On this page you can change wording and remove questions. Adding follow-up questions needs this page to be rebuilt first.
           </div>
         ) : null}
         <div className="grid min-h-0 flex-1 grid-rows-[minmax(0,2fr)_minmax(0,3fr)] lg:grid-cols-[minmax(300px,380px)_minmax(0,1fr)] lg:grid-rows-1">
@@ -3646,7 +3647,7 @@ export default function AdminQuestionnaireBuilder({
   async function createQuestionnaireFromDialog() {
     const title = createName.trim();
     if (!title) {
-      setError("Questionnaire name is required.");
+      setError("Please give the questionnaire a name.");
       return;
     }
     if (!(await confirmDiscard())) return;
@@ -4009,7 +4010,7 @@ export default function AdminQuestionnaireBuilder({
   function updateActiveQuestionStructure(updater) {
     if (!activeQuestion) return;
     if (builtInLegacyStructureIsLocked(activePage)) {
-      setError("This built-in page is locked to its original answer structure until dynamic-renderer parity is certified. You can still edit wording and option labels.");
+      setError(STRUCTURE_LOCKED_MESSAGE);
       return;
     }
     updateActivePage((currentPage) => {
@@ -4033,7 +4034,7 @@ export default function AdminQuestionnaireBuilder({
       legacyPage && originalCopyKey && !Object.hasOwn(activeQuestion?.metadata || {}, originalCopyKey)
     );
     if (needsDynamicRenderer) {
-      setNotice("This page will use the dynamic client form so the new help text or placeholder is displayed.");
+      setNotice("Clients will now see your new help text. This page switches to the newer form to show it.");
     }
     const updateQuestion = needsDynamicRenderer || ["id", "answerKey", "type", "required"].includes(field)
       ? updateActiveQuestionStructure
@@ -4071,7 +4072,7 @@ export default function AdminQuestionnaireBuilder({
       ? updateActiveQuestionStructure
       : updateActiveQuestion;
     if (updateQuestion === updateActiveQuestionStructure) {
-      setNotice("This page will use the dynamic client form so the new help text or placeholder is displayed.");
+      setNotice("Clients will now see your new help text. This page switches to the newer form to show it.");
     }
     updateQuestion((question) => ({
       ...question,
@@ -4100,7 +4101,7 @@ export default function AdminQuestionnaireBuilder({
       ? updateActiveQuestionStructure
       : updateActiveQuestion;
     if (updateQuestion === updateActiveQuestionStructure) {
-      setNotice("This page will use the dynamic client form so the new help text or placeholder is displayed.");
+      setNotice("Clients will now see your new help text. This page switches to the newer form to show it.");
     }
     updateQuestion((question) => ({ ...question, metadata: { ...question.metadata, fields: updateFields(question.metadata.fields) } }));
   }
@@ -4115,7 +4116,7 @@ export default function AdminQuestionnaireBuilder({
   function deleteNestedOption(question, optionIndex) {
     const options = getQuestionOptions(question);
     if (options.length <= 1) {
-      setError("A choice question needs at least one answer choice.");
+      setError("Add at least one choice, or this question can't be answered.");
       return;
     }
     const option = options[optionIndex];
@@ -4194,7 +4195,7 @@ export default function AdminQuestionnaireBuilder({
   function addQuestionAt(insertIndex = activePage?.questions?.length || 0, openEditor = false) {
     if (!activePage) return;
     if (builtInLegacyStructureIsLocked(activePage)) {
-      setError("This built-in page is locked to its original answer structure until dynamic-renderer parity is certified. You can still edit wording and option labels.");
+      setError(STRUCTURE_LOCKED_MESSAGE);
       return;
     }
     const existingIds = new Set();
@@ -4245,7 +4246,7 @@ export default function AdminQuestionnaireBuilder({
   function addContentItemAt(insertIndex, kind) {
     if (!activePage) return;
     if (builtInLegacyStructureIsLocked(activePage)) {
-      setError("This built-in page is locked to its original structure until dynamic-renderer parity is certified. You can still edit wording and option labels.");
+      setError(STRUCTURE_LOCKED_MESSAGE);
       return;
     }
     const existingIds = new Set();
@@ -4406,7 +4407,7 @@ export default function AdminQuestionnaireBuilder({
 
   function moveQuestion(direction) {
     if (builtInLegacyStructureIsLocked(activePage)) {
-      setError("This built-in page is locked to its original answer structure until dynamic-renderer parity is certified. You can still edit wording and option labels.");
+      setError(STRUCTURE_LOCKED_MESSAGE);
       return;
     }
     const nextIndex = activeQuestionIndex + direction;
@@ -4451,7 +4452,7 @@ export default function AdminQuestionnaireBuilder({
   function deleteOption(optionIndex) {
     const options = getQuestionOptions(activeQuestion);
     if (options.length <= 1) {
-      setError("A choice question needs at least one answer choice.");
+      setError("Add at least one choice, or this question can't be answered.");
       return;
     }
     const option = options[optionIndex];
@@ -4946,7 +4947,7 @@ export default function AdminQuestionnaireBuilder({
 
   async function saveDefinition(statusOverride = null) {
     if (jsonHasPendingEdits) {
-      setError("Apply or discard the pending Advanced JSON edits before saving.");
+      setError("You have unfinished Advanced JSON edits. Apply or discard them first, then save.");
       return;
     }
     if (!definition?.id?.trim()) {
@@ -5009,7 +5010,7 @@ export default function AdminQuestionnaireBuilder({
         // reconcile any hidden legacy records.
       }
     } catch (saveError) {
-      setError(saveError.message);
+      setError(describeBuilderError(saveError.message, definition));
     } finally {
       setIsSaving(false);
     }
@@ -5108,7 +5109,7 @@ export default function AdminQuestionnaireBuilder({
       await loadList(selectedId);
       setNotice(`“${title}” is now active. The previously active questionnaire is now inactive.`);
     } catch (publishError) {
-      setError(publishError.message);
+      setError(describeBuilderError(publishError.message, target));
     } finally {
       setIsSaving(false);
     }
@@ -5684,7 +5685,7 @@ export default function AdminQuestionnaireBuilder({
                 {isDirty ? <Badge variant="outline" className="border-amber-200 bg-amber-50 text-amber-700">Draft changes</Badge> : null}
               </div>
               {definition ? (
-                <p className="mt-2 flex items-center gap-2 text-sm text-[#71857d]"><LockKeyhole className="h-4 w-4" />{definition.status === "active" ? "Active questionnaire. Saved changes apply to the Client Portal." : definition.status === "archived" ? "Inactive questionnaire. Clients cannot see it until you reactivate it." : "Draft. Clients cannot see it until you make it active."}</p>
+                <p className="mt-2 flex items-center gap-2 text-sm text-[#71857d]"><LockKeyhole className="h-4 w-4" />{definition.status === "active" ? "LIVE questionnaire. Saved changes are seen by clients straight away. Make a working copy to try changes safely." : definition.status === "archived" ? "Inactive questionnaire. Clients cannot see it until you reactivate it." : "Draft. Clients cannot see it until you make it active."}</p>
               ) : null}
             </div>
             {definition ? (
@@ -6200,7 +6201,7 @@ export default function AdminQuestionnaireBuilder({
                       {legacyPage && ["protection", "temporary-work", "partner"].includes(definition.visaType) ? (
                         <div className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800">
                           <p className="font-semibold">{definition.visaType === "protection" ? "Protection Visa" : definition.visaType === "partner" ? "Partner Visa" : `${definition.visaContext || "Temporary Work"} Visa`} pages use the original client form</p>
-                          <p className="mt-1">{builtInLegacyStructureIsLocked(activePage) ? "You can edit wording and remove any question, including default questions. Other changes to answer types, required settings, stored choices, conditions, and repeater structure require dynamic-renderer parity certification." : "Wording edits are safe, but changing the answer type, required setting, choices, conditions or repeater structure will switch this page to the dynamic renderer."}</p>
+                          <p className="mt-1">{builtInLegacyStructureIsLocked(activePage) ? "You can change wording and remove any question, including default ones. Other changes (answer types, required settings, choices, show/hide rules, tables) need this page to be rebuilt in the new system first." : "Wording edits are safe. Changing the answer type, required setting, choices, show/hide rules or table layout switches this page to the newer form."}</p>
                         </div>
                       ) : activePage?.metadata?.dynamicParity === "certified" ? (
                         <div className="rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-900" data-testid="dynamic-certified-notice">
@@ -6712,10 +6713,10 @@ export default function AdminQuestionnaireBuilder({
               </div>
 
               {definition.status === "active" ? (
-                <div className="mt-5 flex items-start gap-3 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm leading-6 text-emerald-800">
-                  <Check className="mt-1 h-4 w-4 shrink-0 text-emerald-600" />
+                <div className="mt-5 flex items-start gap-3 rounded-xl border border-amber-300 bg-amber-50 px-4 py-3 text-sm leading-6 text-amber-900" data-testid="live-questionnaire-warning">
+                  <CircleAlert className="mt-1 h-4 w-4 shrink-0 text-amber-600" />
                   <span>
-                    This questionnaire is active. Changes you save apply directly to what clients see.
+                    <strong>You are editing the LIVE questionnaire.</strong> Changes you save are seen by clients straight away. To try changes safely, make a working copy and edit that instead.
                   </span>
                 </div>
               ) : null}

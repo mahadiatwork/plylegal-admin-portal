@@ -1439,17 +1439,17 @@ export function assertQuestionnaireDefinitionStructureEditable(current, next, op
     if (page.metadata?.renderer !== "legacy" || !page.metadata?.builtInPageId) return;
     const candidate = nextPages.get(page.id);
     if (!candidate) {
-      issues.push(`${page.title}: shipped legacy pages cannot be deleted before dynamic-renderer parity is certified`);
+      issues.push(`${page.title}: this page can't be deleted until it has been rebuilt in the new system. You can remove its questions instead.`);
       return;
     }
     if (candidate.metadata?.renderer !== "legacy") {
-      issues.push(`${page.title}: dynamic-renderer parity is not certified; keep this shipped page on its legacy renderer`);
+      issues.push(`${page.title}: this page hasn't been rebuilt in the new system yet, so its layout can't be changed. Undo the layout change, or ask your developer to rebuild this page.`);
       return;
     }
     const before = JSON.stringify(canonicalStructure(structuralPage(applyQuestionRemovalsToBaseline(page, candidate))));
     const after = JSON.stringify(canonicalStructure(structuralPage(candidate)));
     if (before !== after) {
-      issues.push(`${page.title}: answer structure is locked until dynamic-renderer parity is certified`);
+      issues.push(`${page.title}: this page hasn't been rebuilt in the new system yet, so its questions and answer types can't be changed. You can still edit wording and choices.`);
     }
   });
   if (issues.length) throw new QuestionnaireDefinitionValidationError(issues);
