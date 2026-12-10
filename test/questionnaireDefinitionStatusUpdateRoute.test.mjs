@@ -243,6 +243,22 @@ test("updating a live questionnaire checks changes against its published definit
   assert.equal(lastLegacyComparison?.previousDefinition.pages[0].questions[0].label, "Health notes");
 });
 
+test("the save API persists server-derived default-question removals in the definition and revision", async () => {
+  const { live } = seedAudience();
+  live.pages[0].metadata = { renderer: "legacy", builtInPageId: "health" };
+  definitions.set(live.id, clone(live));
+  const edited = clone(live);
+  edited.pages[0].questions = [];
+  const response = await putDefinition(live.id, edited);
+  assert.equal(response.status, 200);
+  const { definition: saved } = await response.json();
+  assert.deepEqual(saved.pages[0].questions, []);
+  assert.equal(saved.pages[0].metadata.renderer, "legacy");
+  assert.equal(saved.pages[0].metadata.removedQuestions[0].answerKey, "health_notes");
+  assert.deepEqual(definitions.get(live.id).pages, saved.pages);
+  assert.deepEqual(revisions.get(`${live.id}__8`).pages, saved.pages);
+});
+
 test("publishing a test questionnaire archives the conflicting live questionnaire", async () => {
   const { live, draft } = seedAudience();
 

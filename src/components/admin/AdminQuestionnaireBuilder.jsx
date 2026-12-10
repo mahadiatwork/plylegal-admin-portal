@@ -51,7 +51,7 @@ import { temporaryWork482Definition } from "@/lib/questionnaireStarterTemplates"
 import { questionnaireBuiltInTemplates } from "@/lib/questionnaireBuiltIns";
 import { completeAdminQuestionnairePages } from "@/lib/questionnaireAdminCoverage";
 import { hydrateLegacyQuestionnaireDefinition } from "@/lib/questionnaireLegacyProtection";
-import { createQuestionnaireDraftForMatterType } from "@/lib/questionnaireDrafts";
+import { createQuestionnaireDraft, createQuestionnaireDraftForMatterType } from "@/lib/questionnaireDrafts";
 import {
   getQuestionnairePageGroupKey,
   groupQuestionnairePages,
@@ -91,7 +91,12 @@ import {
   removeQuestionsFromPage,
   singleQuestionNode,
 } from "@/lib/questionnaireQuestionDeletion";
-import { buildQuestionnaireSidebar } from "@/lib/questionnaireNavigation";
+import {
+  buildQuestionnaireSidebar,
+  getReorderableSidebarPages,
+  moveSidebarSection as moveQuestionnaireSidebarSection,
+  reorderSidebarSection,
+} from "@/lib/questionnaireNavigation";
 import {
   NAVIGATION_GROUPS,
   SELECTABLE_GROUP_KEYS,
@@ -102,9 +107,7 @@ import {
   getPageGroupKey as getNavigationGroupKey,
   isDefinitionNavigation,
   moveGroup,
-  moveGroupPage,
   reorderGroup,
-  reorderGroupPages,
   setGroupIncluded,
 } from "@/lib/questionnaireNavigationModel";
 import {
@@ -1545,7 +1548,6 @@ function InlinePresentationEditor({ presentation = {}, onChange, structureLocked
 }
 
 function ProposedInlineQuestionEditor({
-  deleteLocked = false,
   disabled,
   inDialog = false,
   legacy,
@@ -1581,8 +1583,8 @@ function ProposedInlineQuestionEditor({
               size="icon"
               className="text-red-600 hover:bg-red-50 hover:text-red-700"
               aria-label="Delete question"
-              title={deleteLocked ? "This page keeps its original questions, so they can’t be deleted" : "Delete question"}
-              disabled={disabled || deleteLocked}
+              title="Delete question"
+              disabled={disabled}
               onClick={onDeleteQuestion}
             >
               <Trash2 className="h-4 w-4" />
@@ -1765,8 +1767,7 @@ function PortalBuilderQuestion({
   const entryQuestions = getEntryQuestions(entry);
   const isEditing = Boolean(activeQuestion && entryQuestions.some((question) => question.id === activeQuestion.id));
   const primaryQuestion = entry.questions?.[0];
-  // Structural edits (and so deletion) are only allowed on dynamic/certified pages.
-  const canDelete = Boolean(onDeleteEntry) && !structureLocked && Boolean(primaryQuestion);
+  const canDelete = Boolean(onDeleteEntry) && Boolean(primaryQuestion);
 
   return (
     <article className="group/question space-y-3 border-b border-[#dce5e1] pb-6 last:border-0 last:pb-0" data-testid="portal-builder-question">
@@ -1822,7 +1823,6 @@ function PortalBuilderQuestion({
             onChangeType={onChangeQuestionType}
             onClose={onCloseEditor}
             onDeleteNestedOption={onDeleteNestedOption}
-            deleteLocked={structureLocked}
             onDeleteQuestion={onDeleteQuestion}
             onDeleteOption={onDeleteOption}
             onOpenFollowUps={canAddFollowUps ? () => onOpenFollowUps(activeQuestion.id) : undefined}
@@ -2788,7 +2788,7 @@ function FollowUpQuestionsDialog({
         </header>
         {locked ? (
           <div className="border-b border-amber-200 bg-amber-50 px-5 py-2.5 text-sm text-amber-800 sm:px-6">
-            This page still uses the original client form. You can edit wording, but adding, removing or moving follow-ups and changing when they appear is locked until the page is certified for the dynamic form.
+            You can edit wording and remove questions from this page. Adding or moving follow-ups and changing when they appear requires the dynamic form.
           </div>
         ) : null}
         <div className="grid min-h-0 flex-1 grid-rows-[minmax(0,2fr)_minmax(0,3fr)] lg:grid-cols-[minmax(300px,380px)_minmax(0,1fr)] lg:grid-rows-1">
@@ -2842,7 +2842,7 @@ function FollowUpQuestionsDialog({
                       <Button type="button" variant="outline" size="sm" className="border-[#d2dfd8] bg-white text-[#38564b]" disabled={disabled || locked || siblingIndex < 0 || siblingIndex >= siblings.length - 1} onClick={() => onMove({ level, node: activeNode, direction: 1 })}><ArrowDown />Move down</Button>
                     </>
                   ) : null}
-                  <Button type="button" variant="ghost" size="sm" className="ml-auto text-red-600 hover:bg-red-50 hover:text-red-700" disabled={disabled || locked} onClick={() => onDelete({ level, node: activeNode })}><Trash2 />Delete {noun}</Button>
+                  <Button type="button" variant="ghost" size="sm" className="ml-auto text-red-600 hover:bg-red-50 hover:text-red-700" disabled={disabled} onClick={() => onDelete({ level, node: activeNode })}><Trash2 />Delete {noun}</Button>
                 </div>
               </>
             ) : (
@@ -2912,7 +2912,7 @@ function DeleteQuestionDialog({ request, disabled, onCancel, onConfirm }) {
                 </>
               ) : (
                 <>
-                  <p>It will disappear from this questionnaire for future clients.</p>
+                  <p>It will disappear from the client portal when these changes are published.</p>
                   {request.collectsAnswers ? <p>Answers clients have already saved will not be deleted.</p> : null}
                   {request.followUpLabels.length ? (
                     <div>
@@ -3506,6 +3506,19 @@ export default function AdminQuestionnaireBuilder({
     }
   }
 
+  async function persistNewDraft(nextDefinition) {
+    const payload = await apiRequest("/api/questionnaire-definitions", {
+      method: "POST",
+      body: JSON.stringify({ ...nextDefinition, status: "draft", revision: 0 }),
+    });
+    const persisted = normalizeDefinition(
+      getDefinitionFromResponse(payload) || await fetchDefinition(nextDefinition.id)
+    );
+    upsertDefinitionSummary(persisted);
+    setDefinitionSearch("");
+    return persisted;
+  }
+
   async function createDefinitionFrom(source, {
     starter = false,
     asTestCopy = false,
@@ -3518,25 +3531,38 @@ export default function AdminQuestionnaireBuilder({
     const definitionId = `questionnaire-${crypto.randomUUID()}`;
     // Older copies were suffixed "— Test"; strip either suffix so copies of copies don't stack them.
     const sourceTitle = String(source.title || "Questionnaire").replace(/\s+— (?:Test|Draft)$/, "");
-    const nextDefinition = normalizeDefinition({
-      ...clone(source),
+    let nextDefinition = normalizeDefinition({
+      ...(asTestCopy ? createQuestionnaireDraft(source, definitionId) : clone(source)),
       id: definitionId,
       title: asTestCopy ? `${sourceTitle} — Draft` : source.title,
       status: asTestCopy ? "draft" : source.status || "active",
       revision: 0,
     });
+    if (asTestCopy) {
+      try {
+        setIsSaving(true);
+        setError("");
+        setNotice("");
+        nextDefinition = await persistNewDraft(nextDefinition);
+      } catch (createError) {
+        setError(createError.message || "Could not create the questionnaire.");
+        return false;
+      } finally {
+        setIsSaving(false);
+      }
+    }
     setDefinition(nextDefinition);
-    setSavedDefinition(starter ? clone(nextDefinition) : null);
+    setSavedDefinition(starter || asTestCopy ? clone(nextDefinition) : null);
     setSelectedId(nextDefinition.id);
     setActivePageId(nextDefinition.pages[0]?.id || "");
     setActiveQuestionId(nextDefinition.pages[0]?.questions?.[0]?.id || "");
     setJsonText(JSON.stringify(nextDefinition, null, 2));
     setJsonHasPendingEdits(false);
     setJsonError("");
-    setIsCreating(true);
+    setIsCreating(!asTestCopy);
     setError("");
     setNotice(asTestCopy
-      ? "Draft copy created. Saving it will not change the active questionnaire."
+      ? "Draft copy created and saved. Make it active when it is ready for clients."
       : starter
         ? `${source.title} is ready to edit. Its existing forms and client answers are preserved while you make changes.`
         : "A new draft questionnaire is ready. Add pages and questions, then save it when you are finished.");
@@ -3593,6 +3619,8 @@ export default function AdminQuestionnaireBuilder({
     try {
       setIsLoadingDefinition(true);
       setError("");
+      setNotice("");
+      selectionRequestId.current += 1;
       let nextDefinition;
 
       if (createMode === "copy") {
@@ -3616,19 +3644,19 @@ export default function AdminQuestionnaireBuilder({
         });
       }
 
-      selectionRequestId.current += 1;
+      nextDefinition = await persistNewDraft(nextDefinition);
       setDefinition(nextDefinition);
-      setSavedDefinition(null);
+      setSavedDefinition(clone(nextDefinition));
       setSelectedId(nextDefinition.id);
       setActivePageId(nextDefinition.pages[0]?.id || "");
       setActiveQuestionId(nextDefinition.pages[0]?.questions?.[0]?.id || "");
       setJsonText(JSON.stringify(nextDefinition, null, 2));
       setJsonHasPendingEdits(false);
       setJsonError("");
-      setIsCreating(true);
+      setIsCreating(false);
       setNotice(createMode === "copy"
-        ? "Working copy created. The original questionnaire has not been changed."
-        : "Blank questionnaire created. Add sections and questions, then save when you are finished.");
+        ? "Working copy created and saved as a draft. Make it active when it is ready for clients."
+        : "Blank questionnaire created and saved as a draft. Add sections and questions, then save your changes.");
       setQuestionEditorOpen(false);
       setSectionSettingsOpen(nextDefinition.pages.length === 0);
       setAdminView("editor");
@@ -3781,22 +3809,16 @@ export default function AdminQuestionnaireBuilder({
 
   // ── Flexible structure: groups, new sections, ordering ──
 
-  /** The active section's position among the sections of its sidebar group (definition-driven only). */
-  const activeGroupKey = activePage ? getNavigationGroupKey(activePage) : "";
-  const activeGroupPages = definitionDriven && activePage ? getGroupPages(definition, activeGroupKey) : [];
+  const sidebarOrderOptions = editorLayout === BUILDER_LAYOUTS.PROPOSED ? { isVisible: isProposedAdminPageVisible } : undefined;
+  const activeGroupPages = activePage ? getReorderableSidebarPages(definition, activePage.id, sidebarOrderOptions) : [];
   const activeGroupIndex = activeGroupPages.findIndex((page) => page.id === activePageId);
-  const canMoveActivePage = (direction) => (definitionDriven
-    ? activeGroupIndex >= 0 && activeGroupIndex + direction >= 0 && activeGroupIndex + direction < activeGroupPages.length
-    : activePageIndex >= 0 && activePageIndex + direction >= 0 && activePageIndex + direction < definition.pages.length);
+  const canMoveActivePage = (direction) => activeGroupIndex >= 0 && activeGroupIndex + direction >= 0 && activeGroupIndex + direction < activeGroupPages.length;
 
-  /** Previous / next section as clients see the sidebar (definition-driven) or in stored order. */
+  /** Previous / next section as clients see the sidebar. */
   function adjacentPage(direction) {
-    if (definitionDriven) {
-      const items = proposedSidebar.items;
-      const index = items.findIndex((item) => item.page.id === activePageId);
-      return index < 0 ? null : items[index + direction]?.page || null;
-    }
-    return definition.pages[activePageIndex + direction] || null;
+    const items = proposedSidebar.items;
+    const index = items.findIndex((item) => item.page.id === activePageId);
+    return index < 0 ? null : items[index + direction]?.page || null;
   }
 
   function openNewSectionDialog(groupKey = "") {
@@ -3886,31 +3908,17 @@ export default function AdminQuestionnaireBuilder({
 
   /** Drop one sidebar section on another (same group only: the group decides the route and storage). */
   function dropSectionOnSection(sourceId, targetId) {
-    const source = definition.pages.find((page) => page.id === sourceId);
-    const target = definition.pages.find((page) => page.id === targetId);
-    if (!source || !target) return;
-    const groupKey = getNavigationGroupKey(source);
-    if (groupKey !== getNavigationGroupKey(target)) return;
-    setDefinition((current) => reorderGroupPages(current, groupKey, sourceId, targetId));
+    if (isBusy) return;
+    setDefinition((current) => reorderSidebarSection(current, sourceId, targetId, sidebarOrderOptions));
   }
 
   function moveSidebarSection(page, direction) {
-    setDefinition((current) => moveGroupPage(current, getNavigationGroupKey(page), page.id, direction));
+    if (isBusy) return;
+    setDefinition((current) => moveQuestionnaireSidebarSection(current, page.id, direction, sidebarOrderOptions));
   }
 
   function movePage(direction) {
-    if (definitionDriven) {
-      if (activePage) moveSidebarSection(activePage, direction);
-      return;
-    }
-    const nextIndex = activePageIndex + direction;
-    if (activePageIndex < 0 || nextIndex < 0 || nextIndex >= definition.pages.length) return;
-    const pages = [...definition.pages];
-    [pages[activePageIndex], pages[nextIndex]] = [pages[nextIndex], pages[activePageIndex]];
-    setDefinition((current) => ({
-      ...current,
-      pages: pages.map((page, index) => ({ ...page, order: (index + 1) * 10 })),
-    }));
+    if (activePage) moveSidebarSection(activePage, direction);
   }
 
   function updateActiveQuestion(updater) {
@@ -4192,10 +4200,6 @@ export default function AdminQuestionnaireBuilder({
 
   async function deleteQuestion() {
     if (!activeQuestion) return;
-    if (builtInLegacyStructureIsLocked(activePage)) {
-      setError("This built-in page is locked to its original answer structure until dynamic-renderer parity is certified. You can still edit wording and option labels.");
-      return;
-    }
     if (isQuestionnaireDisplayItem(activeQuestion)) {
       const kindLabel = (QUESTIONNAIRE_DISPLAY_TYPE_LABELS[activeQuestion.type] || "content").toLowerCase();
       const confirmed = await confirm({
@@ -4223,10 +4227,6 @@ export default function AdminQuestionnaireBuilder({
    */
   function requestQuestionDeletion({ level = "page", questionId }) {
     if (!activePage) return;
-    if (builtInLegacyStructureIsLocked(activePage)) {
-      setError(STRUCTURE_LOCKED_MESSAGE);
-      return;
-    }
     const repeater = level === "record" ? activeQuestion : null;
     if (level === "record" && repeater?.type !== "repeater") return;
     const items = level === "record" ? repeater.metadata?.fields || [] : activePage.questions;
@@ -4241,6 +4241,17 @@ export default function AdminQuestionnaireBuilder({
         .filter((page) => page.id !== activePage.id)
         .map((page) => ({ label: page.title, items: page.questions || [] }));
     const plan = planQuestionDeletion({ items, node, otherScopes });
+    // A list cannot collect records without any popup fields. Removing its final
+    // field removes the list as well, through the same explicit confirmation.
+    if (level === "record" && !plan.blockers.length
+      && !items.some((item) => item.answerKey && !plan.removedIds.includes(item.id))) {
+      requestQuestionDeletion({ questionId: repeater.id });
+      setDeleteRequest((current) => current && ({
+        ...current,
+        cleanups: [...current.cleanups, `The “${repeater.label}” list, because its last popup field is being removed`],
+      }));
+      return;
+    }
     const parent = forestNode?.parentId ? forest.nodeById.get(forestNode.parentId) : null;
     const cleanups = level === "record"
       ? columnsFor(repeater, plan.removedKeys).map((column) =>
@@ -4273,12 +4284,14 @@ export default function AdminQuestionnaireBuilder({
     setDeleteRequest(null);
     if (!request || request.blockers.length) return;
     const page = definition.pages.find((candidate) => candidate.id === request.pageId);
-    if (!page || builtInLegacyStructureIsLocked(page)) return;
+    if (!page) return;
     setDefinition((current) => ({
       ...current,
       pages: current.pages.map((candidate) => {
         if (candidate.id !== request.pageId) return candidate;
-        const editable = promotePageForStructure(candidate);
+        // Removal is supported by both renderers. Keep legacy forms on their
+        // original storage/validation implementation for all remaining questions.
+        const editable = candidate;
         if (request.level !== "record") return removeQuestionsFromPage(editable, request);
         return {
           ...editable,
@@ -5239,22 +5252,22 @@ export default function AdminQuestionnaireBuilder({
   ) : null;
 
   const createQuestionnaireDialog = createDialogOpen ? (
-          <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#18352d]/35 p-4 backdrop-blur-[1px]" onMouseDown={(event) => { if (event.target === event.currentTarget) setCreateDialogOpen(false); }}>
-          <section role="dialog" aria-modal="true" aria-labelledby="new-questionnaire-title" aria-describedby="new-questionnaire-description" className="max-h-[90vh] w-full max-w-[880px] overflow-y-auto rounded-2xl border border-[#dce6e1] bg-white p-0 text-[#17372e] shadow-2xl">
+          <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#18352d]/35 p-4 backdrop-blur-[1px]" onMouseDown={(event) => { if (!isLoadingDefinition && event.target === event.currentTarget) setCreateDialogOpen(false); }}>
+          <section role="dialog" aria-modal="true" aria-busy={isLoadingDefinition} aria-labelledby="new-questionnaire-title" aria-describedby="new-questionnaire-description" className="max-h-[90vh] w-full max-w-[880px] overflow-y-auto rounded-2xl border border-[#dce6e1] bg-white p-0 text-[#17372e] shadow-2xl">
             <div className="relative px-6 pt-6 sm:px-8 sm:pt-8">
               <h2 id="new-questionnaire-title" className="text-2xl font-semibold text-[#17372e]">New questionnaire</h2>
               <p id="new-questionnaire-description" className="mt-2 text-sm text-[#6d8179]">Choose a starting point, then edit the draft before making it active.</p>
-              <button type="button" className="absolute right-5 top-5 inline-flex items-center gap-2 rounded-md px-2 py-1 text-sm font-medium text-[#5d776d] hover:bg-[#f0f5f2] hover:text-[#24453b]" onClick={() => setCreateDialogOpen(false)}>Close <X className="h-4 w-4" /></button>
+              <button type="button" disabled={isLoadingDefinition} className="absolute right-5 top-5 inline-flex items-center gap-2 rounded-md px-2 py-1 text-sm font-medium text-[#5d776d] hover:bg-[#f0f5f2] hover:text-[#24453b]" onClick={() => setCreateDialogOpen(false)}>Close <X className="h-4 w-4" /></button>
             </div>
             <div className="space-y-5 px-6 py-3 sm:px-8">
               <div className="grid gap-4 sm:grid-cols-2">
                 <div className="space-y-2">
                   <FieldLabel htmlFor="new-questionnaire-name">Questionnaire name</FieldLabel>
-                  <Input id="new-questionnaire-name" className={`${inputClassName} h-12`} value={createName} onChange={(event) => setCreateName(event.target.value)} />
+                  <Input id="new-questionnaire-name" disabled={isLoadingDefinition} className={`${inputClassName} h-12`} value={createName} onChange={(event) => setCreateName(event.target.value)} />
                 </div>
                 <div className="space-y-2">
                   <FieldLabel htmlFor="new-questionnaire-visa-type">Matter type</FieldLabel>
-                  <select id="new-questionnaire-visa-type" className={`${selectClassName} h-12`} value={createMatterType} onChange={(event) => changeCreateMatterType(event.target.value)}>
+                  <select id="new-questionnaire-visa-type" disabled={isLoadingDefinition} className={`${selectClassName} h-12`} value={createMatterType} onChange={(event) => changeCreateMatterType(event.target.value)}>
                     {CRM_QUESTIONNAIRE_MATTER_TYPES.map((option) => (
                       <option key={option.value} value={option.value}>{option.label}</option>
                     ))}
@@ -5264,7 +5277,7 @@ export default function AdminQuestionnaireBuilder({
                   ) : null}
                 </div>
               </div>
-              <fieldset className="space-y-3">
+              <fieldset className="space-y-3" disabled={isLoadingDefinition}>
                 <legend className="mb-3 text-sm font-semibold text-[#24453b]">How would you like to start?</legend>
                 <label className={`block cursor-pointer rounded-xl border p-4 transition ${createMode === "copy" ? "border-[#79ae97] bg-[#f0f7f3] ring-1 ring-[#79ae97]/25" : "border-[#dce6e1] bg-white hover:bg-[#f8fbf9]"}`}>
                   <span className="flex items-start gap-3">
@@ -5301,10 +5314,10 @@ export default function AdminQuestionnaireBuilder({
               {error ? <p role="alert" className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">{error}</p> : null}
             </div>
             <div className="flex flex-col-reverse gap-2 border-t border-[#e3eae6] px-6 py-5 sm:flex-row sm:justify-end sm:px-8">
-              <Button type="button" variant="outline" className="border-[#d1ddd7] bg-white text-[#38564b]" onClick={() => setCreateDialogOpen(false)}>Cancel</Button>
+              <Button type="button" variant="outline" className="border-[#d1ddd7] bg-white text-[#38564b]" disabled={isLoadingDefinition} onClick={() => setCreateDialogOpen(false)}>Cancel</Button>
               <Button type="button" className="bg-[#4F726B] text-white hover:bg-[#3d625a]" disabled={isLoadingDefinition || (createMode === "copy" && !createSourceKey)} onClick={createQuestionnaireFromDialog}>
                 {isLoadingDefinition ? <Loader2 className="animate-spin" /> : <Plus />}
-                Create questionnaire
+                {isLoadingDefinition ? "Creating questionnaire…" : "Create questionnaire"}
               </Button>
             </div>
           </section>
@@ -5553,6 +5566,7 @@ export default function AdminQuestionnaireBuilder({
                     <div>
                       <span className="mb-1 block text-[11px] font-bold uppercase tracking-[0.14em] text-slate-400">Questionnaire</span>
                       <p className="text-sm font-semibold text-slate-800">{proposedSidebar.sectionCount} section{proposedSidebar.sectionCount === 1 ? "" : "s"}</p>
+                      <p className="mt-2 text-xs leading-5 text-slate-500">Drag sections or use the arrows to change their order in the client portal.</p>
                       <div className="mt-4 h-1.5 w-full overflow-hidden rounded-full bg-slate-100">
                         <div className="h-full rounded-full bg-[#244D42] transition-all duration-500" style={{ width: `${proposedSidebar.sectionCount ? ((proposedPageNumberById.get(activePageId) || 1) / proposedSidebar.sectionCount) * 100 : 0}%` }} />
                       </div>
@@ -5568,7 +5582,7 @@ export default function AdminQuestionnaireBuilder({
                             setSectionSettingsOpen(false);
                             setProposedNavigationOpen(false);
                           };
-                          const renderItem = (item, itemIndex = 0, items = []) => {
+                          const renderItem = (item) => {
                             const button = (
                               <ProposedNavigationPageButton
                                 key={item.page.id}
@@ -5580,8 +5594,9 @@ export default function AdminQuestionnaireBuilder({
                                 stepNumber={item.stepNumber}
                               />
                             );
-                            if (!definitionDriven) return button;
-                            // Definition-driven: drag a section onto another one in its group, or use the arrows.
+                            const peers = getReorderableSidebarPages(definition, item.page.id, sidebarOrderOptions);
+                            const position = peers.findIndex((page) => page.id === item.page.id);
+                            if (position < 0 || peers.length < 2) return button;
                             return (
                               <div
                                 key={item.page.id}
@@ -5595,10 +5610,10 @@ export default function AdminQuestionnaireBuilder({
                                 <ReorderButtons
                                   label={item.label}
                                   disabled={isBusy}
-                                  canMoveUp={itemIndex > 0}
-                                  canMoveDown={itemIndex < items.length - 1}
+                                  canMoveUp={position > 0}
+                                  canMoveDown={position < peers.length - 1}
                                   onMove={(direction) => moveSidebarSection(item.page, direction)}
-                                  className="opacity-0 transition group-hover/row:opacity-100 group-focus-within/row:opacity-100"
+                                  className="opacity-60 transition group-hover/row:opacity-100 group-focus-within/row:opacity-100"
                                 />
                               </div>
                             );
@@ -5647,7 +5662,7 @@ export default function AdminQuestionnaireBuilder({
                                 ) : null}
                               </div>
                               <CollapsibleContent className="ml-3 mt-1 space-y-0.5 border-l-2 border-slate-100 pl-3">
-                                {entry.items.map((item, itemIndex) => renderItem(item, itemIndex, entry.items))}
+                                {entry.items.map((item) => renderItem(item))}
                                 <button
                                   type="button"
                                   data-testid="sidebar-add-section"
@@ -5686,6 +5701,7 @@ export default function AdminQuestionnaireBuilder({
                     <div>
                       <h2 className="font-semibold text-[#17372e]">Sections</h2>
                       <p className="mt-1 text-xs text-[#7a8e86]">{definition.pages.length} total</p>
+                      <p className="mt-2 text-xs text-[#7a8e86]">Drag sections or use the arrows to reorder.</p>
                     </div>
                   </div>
                   <div className="space-y-3 px-3 pb-3">
@@ -5717,7 +5733,7 @@ export default function AdminQuestionnaireBuilder({
                   <div className="border-y border-[#e5ebe8] px-3 py-3">
                     <p className="px-2 pb-2 text-[10px] font-semibold uppercase tracking-[0.18em] text-[#7b8e87]">{activePageGroup?.label || "Questionnaire sections"}</p>
                     <div className="max-h-[calc(100vh-460px)] space-y-1 overflow-y-auto">
-                      {filteredPages.map((page, pageIndex) => {
+                      {filteredPages.map((page) => {
                         const pageButton = (
                           <button key={page.id} type="button" onClick={() => {
                             setActivePageId(page.id);
@@ -5729,7 +5745,9 @@ export default function AdminQuestionnaireBuilder({
                             <span className="flex shrink-0 items-center gap-2 text-xs text-[#789087]" title="Client-facing questions"><span>{pagePresentations.get(page.id)?.primaryCount ?? 0}</span><ChevronRight className="h-4 w-4" /></span>
                           </button>
                         );
-                        if (!definitionDriven || pageSearch) return pageButton;
+                        const peers = getReorderableSidebarPages(definition, page.id, sidebarOrderOptions);
+                        const position = peers.findIndex((item) => item.id === page.id);
+                        if (pageSearch || position < 0 || peers.length < 2) return pageButton;
                         return (
                           <div
                             key={page.id}
@@ -5743,8 +5761,8 @@ export default function AdminQuestionnaireBuilder({
                             <ReorderButtons
                               label={navigationLabelById.get(page.id) || page.title}
                               disabled={isBusy}
-                              canMoveUp={pageIndex > 0}
-                              canMoveDown={pageIndex < filteredPages.length - 1}
+                              canMoveUp={position > 0}
+                              canMoveDown={position < peers.length - 1}
                               onMove={(direction) => moveSidebarSection(page, direction)}
                             />
                           </div>
@@ -5985,7 +6003,7 @@ export default function AdminQuestionnaireBuilder({
                       {legacyPage && ["protection", "temporary-work", "partner"].includes(definition.visaType) ? (
                         <div className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800">
                           <p className="font-semibold">{definition.visaType === "protection" ? "Protection Visa" : definition.visaType === "partner" ? "Partner Visa" : `${definition.visaContext || "Temporary Work"} Visa`} pages use the original client form</p>
-                          <p className="mt-1">{builtInLegacyStructureIsLocked(activePage) ? "Wording and option-label edits are safe. Answer types, required settings, stored choices, conditions, and repeater structure are locked until dynamic-renderer parity is certified." : "Wording edits are safe, but changing the answer type, required setting, choices, conditions or repeater structure will switch this page to the dynamic renderer."}</p>
+                          <p className="mt-1">{builtInLegacyStructureIsLocked(activePage) ? "You can edit wording and remove any question, including default questions. Other changes to answer types, required settings, stored choices, conditions, and repeater structure require dynamic-renderer parity certification." : "Wording edits are safe, but changing the answer type, required setting, choices, conditions or repeater structure will switch this page to the dynamic renderer."}</p>
                         </div>
                       ) : activePage?.metadata?.dynamicParity === "certified" ? (
                         <div className="rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-900" data-testid="dynamic-certified-notice">

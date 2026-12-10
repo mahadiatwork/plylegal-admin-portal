@@ -22,10 +22,13 @@
  * from the definition too — included groups in `navigation.groups` order, sections in `page.order`.
  */
 import {
+  applyGroupPageOrder,
   getGroupPages,
   getIncludedGroupKeys,
   isDefinitionNavigation,
+  moveInArray,
 } from "./questionnaireNavigationModel.js";
+import { isOrderableSectionRoute, isOrderedNavigation, orderQuestionnaireSections } from "./questionnaireSectionOrder.js";
 
 const MAIN_APPLICANT_SUBPAGES = {
   "temporary-work": [
@@ -280,7 +283,7 @@ export function buildQuestionnaireSidebar(definition, { isVisible = () => true }
   const stepNumberById = new Map();
   const labelById = new Map();
   let step = 0;
-  ordered.forEach(({ page, slot }) => {
+  orderQuestionnaireSections(ordered, definition, ({ page }) => page.route).forEach(({ page, slot }) => {
     const label = String(page.metadata?.navigationTitle || "").trim() || slot.label || page.title || "Untitled section";
     const stepNumber = slot.numbered ? ++step : null;
     const item = { page, label, stepNumber, group: slot.group };
@@ -294,6 +297,40 @@ export function buildQuestionnaireSidebar(definition, { isVisible = () => true }
   });
 
   return { entries, items, stepNumberById, labelById, sectionCount: step };
+}
+
+/** The movable peers as the administrator currently sees them, excluding fixed workflow steps. */
+export function getReorderableSidebarPages(definition, pageId, options) {
+  const sidebar = buildQuestionnaireSidebar(definition, options);
+  const group = sidebar.entries.find((entry) => entry.kind === "group" && entry.items.some((item) => item.page.id === pageId));
+  if (!group) return [];
+  return group.items.map((item) => item.page).filter((page) => isDefinitionNavigation(definition)
+    ? !/^\/intake\/[^/]+\/(start|profile|submit|children|dependents|non-migrating)$/.test(page.route)
+    : isOrderableSectionRoute(page.route));
+}
+
+/** Reorder within the visible sidebar group without changing routes, storage keys or inclusion. */
+export function reorderSidebarSection(definition, pageId, targetPageId, options) {
+  const pages = getReorderableSidebarPages(definition, pageId, options);
+  const from = pages.findIndex((page) => page.id === pageId);
+  const to = pages.findIndex((page) => page.id === targetPageId);
+  if (from < 0 || to < 0 || from === to) return definition;
+  const ordered = moveInArray(pages, from, to);
+  const next = applyGroupPageOrder(definition, ordered);
+  if (isDefinitionNavigation(definition)) return next;
+  const routes = new Set(ordered.map((page) => page.route));
+  const previous = isOrderedNavigation(definition) ? definition.navigation.sectionOrder : [];
+  return {
+    ...next,
+    navigation: { mode: "ordered", sectionOrder: [...previous.filter((route) => !routes.has(route)), ...routes] },
+  };
+}
+
+export function moveSidebarSection(definition, pageId, direction, options) {
+  const pages = getReorderableSidebarPages(definition, pageId, options);
+  const from = pages.findIndex((page) => page.id === pageId);
+  const target = from >= 0 ? pages[from + direction] : null;
+  return target ? reorderSidebarSection(definition, pageId, target.id, options) : definition;
 }
 
 /**

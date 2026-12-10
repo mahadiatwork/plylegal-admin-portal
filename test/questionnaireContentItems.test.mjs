@@ -104,7 +104,7 @@ test("headings and explanatory text validate without answer keys and are not cou
   const withoutText = definitionWith([{ id: "h1", type: "heading", label: "" }, q("a")]);
   assert.ok(getQuestionnaireDefinitionIssues(withoutText).some((issue) => issue.includes("label is required")));
   const onlyContent = definitionWith([{ id: "h1", type: "heading", label: "Title" }], "active");
-  assert.ok(getQuestionnaireDefinitionIssues(onlyContent).some((issue) => issue.includes("at least one question")));
+  assert.deepEqual(getQuestionnaireDefinitionIssues(onlyContent), []);
   const duplicateId = definitionWith([{ id: "a", type: "heading", label: "Title" }, { ...q("a"), id: "a" }]);
   assert.ok(getQuestionnaireDefinitionIssues(duplicateId).some((issue) => issue.includes("duplicated")));
 });

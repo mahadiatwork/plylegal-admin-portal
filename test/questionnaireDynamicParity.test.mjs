@@ -87,7 +87,7 @@ test("structural edits on uncertified legacy pages remain blocked", () => {
   assert.equal(legacy.metadata.renderer, "legacy");
   const edited = structuredClone(definition);
   const target = edited.pages.find((candidate) => candidate.id === legacy.id);
-  target.questions = target.questions.slice(0, -1);
+  target.questions[0].required = !target.questions[0].required;
   assert.throws(() => assertQuestionnaireDefinitionStructureEditable(definition, edited), /locked|parity/);
 });
 

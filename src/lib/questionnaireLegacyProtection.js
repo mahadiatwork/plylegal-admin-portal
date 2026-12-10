@@ -3,6 +3,7 @@ import {
   questionnaireBuiltInTemplates,
 } from './questionnaireBuiltIns.js';
 import { convertPageGroupHeadings } from './questionnaireContentItems.js';
+import { applyQuestionRemovalsToBaseline, hasQuestionRemovals } from './questionnaireQuestionDeletion.js';
 
 function definitionContextKey(definition) {
   const context = definition?.visaContext
@@ -270,6 +271,9 @@ function overlayQuestionCopy(baseline, saved, previousSnapshot, report, path) {
 }
 
 function hydrateLegacyPage(page, baseline, report) {
+  // Explicit removals survive catalog upgrades, including definitions created before
+  // the baseline snapshot was introduced.
+  if (hasQuestionRemovals(page)) baseline = applyQuestionRemovalsToBaseline(baseline, page);
   const previousSnapshot = page.metadata?.legacyCatalogBaseline;
   const originalIntroBlocks = page.metadata?.originalIntroBlocks;
   const introBlocks = Array.isArray(baseline.introBlocks)
@@ -478,6 +482,7 @@ function stripCrmFromContractMetadata(metadata) {
   const contract = {};
   for (const [key, value] of Object.entries(metadata || {})) {
     if (key === 'crm' || key.startsWith('original')) continue;
+    if (['removedQuestions', 'removedAnswerKeys', 'removedFollowUps'].includes(key)) continue;
     if (key === 'fields') contract.fields = value.map(questionContract);
     else if (key === 'presentation') {
       contract.presentation = {
@@ -574,12 +579,13 @@ export function getLegacyQuestionnairePublishIssues(definition, previousDefiniti
       }
       continue;
     }
-    if (JSON.stringify(stable(pageContract(page))) !== JSON.stringify(stable(pageContract(baseline)))) {
+    const removalBaseline = applyQuestionRemovalsToBaseline(baseline, page);
+    if (JSON.stringify(stable(pageContract(page))) !== JSON.stringify(stable(pageContract(removalBaseline)))) {
       if (!matchesPublishedStructure(page)) {
         issues.push(`${page.title}: the built-in page's answer structure is preserved; edit its wording and option labels or restore the original structure before saving`);
       }
     } else {
-      issues.push(...ambiguousCopyIssues(page, baseline));
+      issues.push(...ambiguousCopyIssues(page, removalBaseline));
     }
   }
   return issues;

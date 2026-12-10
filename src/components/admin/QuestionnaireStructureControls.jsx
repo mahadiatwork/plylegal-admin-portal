@@ -107,7 +107,7 @@ export function QuestionnaireStructurePanel({
     return (
       <div data-testid="structure-panel" className="rounded-xl border border-dashed border-[#cbdad3] bg-[#fbfcfb] p-3 text-xs leading-5 text-[#60786f]">
         <p className="font-semibold text-[#24453b]">Questionnaire structure</p>
-        <p className="mt-1">This questionnaire follows the standard Client Portal sidebar. Take control to choose which applicant groups it includes, add your own sections and reorder them.</p>
+        <p className="mt-1">Reorder sections directly in the sidebar. Customise the structure to choose which applicant groups it includes, reorder groups or add your own sections.</p>
         <Button type="button" variant="outline" size="sm" className="mt-3 w-full border-[#d2dfd8] bg-white text-[#38564b]" disabled={disabled} onClick={onEnable}>Customise structure</Button>
       </div>
     );

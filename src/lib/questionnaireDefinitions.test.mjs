@@ -403,10 +403,8 @@ test("shipped legacy pages reject uncertified structural edits at the persistenc
 
   const reordered = structuredClone(copyEdit);
   reordered.pages[0].order += 10;
-  assert.throws(
-    () => assertQuestionnaireDefinitionStructureEditable(current, reordered),
-    QuestionnaireDefinitionValidationError,
-  );
+  assert.doesNotThrow(() => assertQuestionnaireDefinitionStructureEditable(current, reordered),
+    "section order is independent of the protected answer structure");
 });
 
 test("conditional questions require a source answer key on the same page", () => {

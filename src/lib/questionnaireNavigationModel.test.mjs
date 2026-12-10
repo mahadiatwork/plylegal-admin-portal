@@ -215,13 +215,13 @@ test("the server validates and persists navigation", () => {
   assert.deepEqual(mergeQuestionnaireDefinition(good, { title: "Renamed" }).navigation, good.navigation, "navigation survives unrelated patches");
 });
 
-test("an active questionnaire may keep empty sections in an excluded group but not in an included one", () => {
+test("an active questionnaire may keep an intentionally empty section in any group", () => {
   let { definition } = addSection(blank(), "Alpha");
   definition = { ...definition, status: "active", pages: definition.pages.map((page) => ({ ...page, questions: [{ id: "q1", answerKey: "q1", label: "Q", type: "text" }] })) };
   ({ definition } = addSection(definition, "Spousal", "spouse-partner"));
   definition = setGroupIncluded(definition, "spouse-partner", false);
   assert.doesNotThrow(() => normalizeQuestionnaireDefinition(definition));
-  assert.throws(() => normalizeQuestionnaireDefinition(setGroupIncluded(definition, "spouse-partner", true)), /at least one question/);
+  assert.doesNotThrow(() => normalizeQuestionnaireDefinition(setGroupIncluded(definition, "spouse-partner", true)));
 });
 
 test("group and route classification matches the client portal", async (t) => {

@@ -89,7 +89,7 @@ test("removing questions prunes prefill rules and table columns but keeps everyt
   assert.deepEqual(prefillRulesFor(page, request.removedKeys), [{ answerKey: "a", value: 1 }]);
   const next = removeQuestionsFromPage(page, request);
   assert.deepEqual(next.questions, [question("b")]);
-  assert.deepEqual(next.metadata, { renderer: "dynamic", prefill: [{ answerKey: "b", value: 2 }] });
+  assert.deepEqual(next.metadata, { renderer: "dynamic", removedAnswerKeys: ["a"], removedQuestions: [question("a")], prefill: [{ answerKey: "b", value: 2 }] });
   assert.equal(page.questions.length, 2, "the input page is not mutated");
 
   const repeater = question("records", {
@@ -102,6 +102,24 @@ test("removing questions prunes prefill rules and table columns but keeps everyt
   assert.deepEqual(nextRepeater.metadata, {
     collection: "array",
     fields: [question("f2")],
+    removedAnswerKeys: ["f1"],
+    removedQuestions: [question("f1")],
     presentation: { addLabel: "Add", columns: [{ key: "f2" }] },
   });
+});
+
+test("removing a date removes prefill and columns for its individual date parts", () => {
+  const date = question("birth", { type: "dateParts", parts: { day: "birth_day", month: "birth_month", year: "birth_year" } });
+  const request = plan([date], date.id);
+  assert.deepEqual(request.removedKeys, ["birth", "birth_day", "birth_month", "birth_year"]);
+  const page = { questions: [date], metadata: { prefill: [{ answerKey: "birth_day", value: "01" }] } };
+  assert.deepEqual(removeQuestionsFromPage(page, request).metadata.prefill, []);
+  const repeater = question("records", { metadata: {
+    fields: [date, question("name")],
+    presentation: { columns: [{ key: "birth_year" }, { key: "name" }] },
+    validation: { rules: [{ id: "datePartsAllOrNone", field: "birth_day" }] },
+  } });
+  const next = removeFieldsFromRepeater(repeater, request);
+  assert.deepEqual(next.metadata.presentation.columns, [{ key: "name" }]);
+  assert.deepEqual(next.metadata.validation.rules, []);
 });

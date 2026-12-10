@@ -48,6 +48,10 @@ function findReferences(items, keys, matches = []) {
 function collectAnswerKeys(items, keys = new Set()) {
   (items || []).forEach((item) => {
     if (item?.answerKey) keys.add(item.answerKey);
+    if (item?.type === "dateParts") {
+      Object.values(item.parts || Object.fromEntries(["day", "month", "year"]
+        .map((part) => [part, `${item.answerKey}_${part}`]))).forEach((key) => keys.add(key));
+    }
     collectAnswerKeys(item?.followUps, keys);
   });
   return keys;
@@ -100,6 +104,13 @@ export function singleQuestionNode(question) {
   return { entry: { id: question.id, label: question.label, questions: [question] }, parentId: null, branches: [] };
 }
 
+export function hasQuestionRemovals(page) {
+  if (page?.metadata?.removedQuestions?.length || page?.metadata?.removedFollowUps?.length) return true;
+  return (page?.questions || []).some((question) => hasQuestionRemovals({
+    ...question, questions: [...(question.followUps || []), ...(question.metadata?.fields || [])],
+  }));
+}
+
 /** Page prefill rules that would write an answer the page no longer asks. */
 export function prefillRulesFor(page, removedKeys) {
   const keys = new Set(removedKeys);
@@ -117,9 +128,17 @@ export function columnsFor(repeater, removedKeys) {
 export function removeQuestionsFromPage(page, { removedIds, removedKeys }) {
   const ids = new Set(removedIds);
   const keys = new Set(removedKeys);
-  const next = { ...page, questions: (page.questions || []).filter((question) => !ids.has(question.id)) };
+  const next = {
+    ...page,
+    questions: (page.questions || []).filter((question) => !ids.has(question.id)),
+    metadata: {
+      ...page.metadata,
+      removedAnswerKeys: [...new Set([...(page.metadata?.removedAnswerKeys || []), ...removedKeys])],
+      removedQuestions: [...(page.metadata?.removedQuestions || []), ...(page.questions || []).filter((question) => ids.has(question.id))],
+    },
+  };
   if (Array.isArray(page.metadata?.prefill) && page.metadata.prefill.some((rule) => keys.has(rule?.answerKey))) {
-    next.metadata = { ...page.metadata, prefill: page.metadata.prefill.filter((rule) => !keys.has(rule?.answerKey)) };
+    next.metadata.prefill = page.metadata.prefill.filter((rule) => !keys.has(rule?.answerKey));
   }
   return next;
 }
@@ -128,10 +147,83 @@ export function removeQuestionsFromPage(page, { removedIds, removedKeys }) {
 export function removeFieldsFromRepeater(repeater, { removedIds, removedKeys }) {
   const ids = new Set(removedIds);
   const keys = new Set(removedKeys);
-  const metadata = { ...repeater.metadata, fields: (repeater.metadata?.fields || []).filter((field) => !ids.has(field.id)) };
+  const metadata = {
+    ...repeater.metadata,
+    fields: (repeater.metadata?.fields || []).filter((field) => !ids.has(field.id)),
+    removedAnswerKeys: [...new Set([...(repeater.metadata?.removedAnswerKeys || []), ...removedKeys])],
+    removedQuestions: [...(repeater.metadata?.removedQuestions || []), ...(repeater.metadata?.fields || []).filter((field) => ids.has(field.id))],
+  };
   const columns = repeater.metadata?.presentation?.columns;
   if (Array.isArray(columns) && columns.some((column) => keys.has(column?.key))) {
     metadata.presentation = { ...repeater.metadata.presentation, columns: columns.filter((column) => !keys.has(column?.key)) };
   }
+  const rules = repeater.metadata?.validation?.rules;
+  if (Array.isArray(rules)) {
+    metadata.validation = {
+      ...repeater.metadata.validation,
+      rules: rules.filter((rule) => ![
+        rule.field, rule.config?.field, rule.config?.fromField, rule.config?.applicantField,
+        ...(rule.config?.fromFields || []), ...(rule.config?.toFields || []),
+      ].some((key) => keys.has(key))),
+    };
+  }
   return { ...repeater, metadata };
+}
+
+/** Apply only the candidate's removals to a protected baseline. Other structural edits
+ * still fail the existing contract comparison. The original form remains mounted. */
+export function applyQuestionRemovalsToBaseline(baseline, candidate) {
+  function retain(items, nextItems, container, kind) {
+    const keptIds = new Set((nextItems || []).map((question) => question.id));
+    const removed = (items || []).filter((question) => !keptIds.has(question.id));
+    const request = {
+      removedIds: removed.map((question) => question.id),
+      removedKeys: [...collectAnswerKeys(removed)],
+    };
+    let result = removed.length
+      ? kind === "page" ? removeQuestionsFromPage(container, request) : removeFieldsFromRepeater(container, request)
+      : structuredClone(container);
+    const remaining = kind === "page" ? result.questions : result.metadata.fields;
+    const updated = remaining.map((question) => {
+      const next = (nextItems || []).find((item) => item.id === question.id);
+      let value = question;
+      if (Array.isArray(question.metadata?.fields)) value = retain(question.metadata.fields, next?.metadata?.fields, value, "record");
+      // Legacy nested follow-ups use the same answer scope as their parent.
+      if (Array.isArray(question.followUps)) {
+        const nested = retain(question.followUps, next?.followUps, { questions: question.followUps }, "page");
+        value = { ...value, followUps: nested.questions,
+          ...(nested.metadata?.removedQuestions?.length ? { metadata: {
+            ...value.metadata,
+            removedFollowUps: [...(value.metadata?.removedFollowUps || []), ...nested.metadata.removedQuestions],
+          } } : {}),
+        };
+      }
+      return value;
+    });
+    return kind === "page" ? { ...result, questions: updated } : { ...result, metadata: { ...result.metadata, fields: updated } };
+  }
+  return retain(baseline.questions, candidate.questions, baseline, "page");
+}
+
+/** Derive removal records on the server too, including Advanced JSON edits. */
+export function recordQuestionRemovals(previous, candidate) {
+  const expected = applyQuestionRemovalsToBaseline(previous, candidate);
+  function merge(source, target) {
+    const metadata = { ...target.metadata };
+    for (const key of ["removedQuestions", "removedAnswerKeys", "removedFollowUps"]) {
+      if (source.metadata?.[key]?.length) metadata[key] = structuredClone(source.metadata[key]);
+      else delete metadata[key];
+    }
+    const mergeItems = (before, after) => (after || []).map((item) => {
+      const original = (before || []).find((entry) => entry.id === item.id);
+      return original ? merge(original, item) : item;
+    });
+    if (Array.isArray(target.metadata?.fields)) metadata.fields = mergeItems(source.metadata?.fields, target.metadata.fields);
+    return { ...target,
+      ...(Object.keys(metadata).length ? { metadata } : {}),
+      ...(Array.isArray(target.questions) ? { questions: mergeItems(source.questions, target.questions) } : {}),
+      ...(Array.isArray(target.followUps) ? { followUps: mergeItems(source.followUps, target.followUps) } : {}),
+    };
+  }
+  return merge(expected, candidate);
 }

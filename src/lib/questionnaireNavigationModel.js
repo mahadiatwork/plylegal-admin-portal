@@ -15,6 +15,8 @@
  * `questionnaireNavigationModel.test.mjs` compares the two when the workspace has both repos.
  */
 
+import { getSectionOrderIssues, isOrderedNavigation } from "./questionnaireSectionOrder.js";
+
 export const NAVIGATION_MODE_DEFINITION = "definition";
 
 /** Every group a definition can include, in the default sidebar order. */
@@ -185,7 +187,7 @@ export function moveGroupPage(definition, groupKey, pageId, direction) {
   return applyGroupPageOrder(definition, moveInArray(pages, from, to));
 }
 
-function applyGroupPageOrder(definition, orderedGroupPages) {
+export function applyGroupPageOrder(definition, orderedGroupPages) {
   const ids = new Set(orderedGroupPages.map((page) => page.id));
   // Reuse the group's own order values (ascending) so the new order is stable and sortable.
   const slots = orderedGroupPages
@@ -300,6 +302,7 @@ export function getNavigationIssues(definition) {
   if (!navigation || typeof navigation !== "object" || Array.isArray(navigation)) {
     return ["definition.navigation must be an object"];
   }
+  if (isOrderedNavigation(definition)) return getSectionOrderIssues(definition);
   const unknown = Object.keys(navigation).filter((key) => !["mode", "groups"].includes(key));
   unknown.forEach((key) => issues.push(`definition.navigation.${key} is not supported`));
   if (navigation.mode !== NAVIGATION_MODE_DEFINITION) issues.push(`definition.navigation.mode must be "${NAVIGATION_MODE_DEFINITION}"`);
@@ -318,6 +321,7 @@ export function getNavigationIssues(definition) {
 
 export function canonicalNavigation(navigation) {
   if (!navigation) return undefined;
+  if (isOrderedNavigation({ navigation })) return { mode: navigation.mode, sectionOrder: [...navigation.sectionOrder] };
   const seen = new Set();
   return {
     mode: NAVIGATION_MODE_DEFINITION,

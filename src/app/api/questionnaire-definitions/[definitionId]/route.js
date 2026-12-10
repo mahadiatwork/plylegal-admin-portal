@@ -310,7 +310,7 @@ async function updateDefinition(request, params, { replace }) {
       const candidate = replace
         ? { ...body, id: definitionId }
         : mergeQuestionnaireDefinition(current, body, { id: definitionId });
-      const normalized = normalizeQuestionnaireDefinition(
+      let normalized = normalizeQuestionnaireDefinition(
         hydrateLegacyQuestionnaireDefinition(candidate),
         { id: definitionId }
       );
@@ -324,7 +324,7 @@ async function updateDefinition(request, params, { replace }) {
         ? current
         : conflicts && await getPublishedAudienceDefinition(transaction, conflicts, normalized);
       requireRegisteredActiveRoutes(normalized, publishedDefinition);
-      assertQuestionnaireDefinitionStructureEditable(
+      normalized = assertQuestionnaireDefinitionStructureEditable(
         hydrateLegacyQuestionnaireDefinition(current),
         normalized,
         { id: definitionId },

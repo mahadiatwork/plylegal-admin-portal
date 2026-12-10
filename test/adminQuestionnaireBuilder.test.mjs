@@ -705,7 +705,7 @@ test("embedded live builder exposes editing controls without machine keys", asyn
   assert.equal(text(harness.tree).includes("record_one_internal"), false);
 });
 
-test("copy as test creates a separate draft and saving posts it without mutating the live source", async (t) => {
+test("Copy as draft immediately saves a separate questionnaire without mutating the live source", async (t) => {
   const definition = richDefinition();
   const original = structuredClone(definition);
   const { harness, calls, storedDefinitions } = await mountBuilder(t, {
@@ -720,13 +720,10 @@ test("copy as test creates a separate draft and saving posts it without mutating
   assert.ok(text(harness.tree).includes("Draft copy created"));
   assert.equal(harness.maybeControl("questionnaire-id"), undefined, "the generated ID stays hidden");
 
-  await harness.button("Save changes").props.onClick();
-  harness.render();
-
   const postCall = calls.find(({ url, options }) =>
     url === "/api/questionnaire-definitions" && options.method === "POST"
   );
-  assert.ok(postCall, "the test copy should be created through POST");
+  assert.ok(postCall, "Copy as draft must persist the copy without a separate Save changes click");
   const submitted = JSON.parse(postCall.options.body);
   assert.equal(submitted.status, "draft");
   assert.equal(submitted.revision, 0);
@@ -748,6 +745,15 @@ test("copy as test creates a separate draft and saving posts it without mutating
     storedDefinitions.some((candidate) => candidate.id === submitted.id && candidate.status === "draft"),
     "the saved test copy should coexist as a draft",
   );
+  assert.equal(harness.button("Save changes").props.disabled, true, "the new copy is already saved");
+
+  harness.control("questionnaire-title").props.onChange({ target: { value: "Edited draft" } });
+  harness.render();
+  await harness.button("Save changes").props.onClick();
+  const update = calls.find(({ options }) => options.method === "PUT");
+  assert.equal(update.url, `/api/questionnaire-definitions/${submitted.id}`);
+  assert.equal(JSON.parse(update.options.body).revision, 1);
+  assert.equal(calls.filter(({ options }) => options.method === "POST").length, 1);
 });
 
 test("Add questionnaire copies an existing questionnaire into a separate draft", async (t) => {
@@ -770,13 +776,10 @@ test("Add questionnaire copies an existing questionnaire into a separate draft",
   harness.render();
   assert.equal(harness.control("questionnaire-title").props.value, "Revised 482 questionnaire");
   assert.ok(text(harness.tree).includes("Working copy created"));
-  assert.equal(calls.some(({ options }) => options.method === "POST"), false);
   assert.deepEqual(definition, original);
 
-  await harness.button("Save changes").props.onClick();
-  harness.render();
   const post = calls.find(({ url, options }) => url === "/api/questionnaire-definitions" && options.method === "POST");
-  assert.ok(post);
+  assert.ok(post, "Create questionnaire must save the copy immediately");
   const submitted = JSON.parse(post.options.body);
   assert.notEqual(submitted.id, definition.id);
   assert.equal(submitted.status, "draft");
@@ -784,6 +787,102 @@ test("Add questionnaire copies an existing questionnaire into a separate draft",
   assert.deepEqual(submitted.pages, definition.pages);
   assert.equal(storedDefinitions.find((item) => item.id === definition.id).status, "active");
   assert.equal(storedDefinitions.find((item) => item.id === submitted.id).status, "draft");
+  assert.equal(harness.button("Save changes").props.disabled, true);
+});
+
+test("a saved copy can be copied again, survives reload and can replace the active questionnaire", async (t) => {
+  const live = richDefinition();
+  const { harness, calls, storedDefinitions } = await mountBuilder(t, {
+    definition: live,
+    embeddedInMatter: false,
+  });
+
+  async function createCopy(builder, title, sourceId) {
+    builder.buttonMatching(/^(Add|New) questionnaire$/).props.onClick();
+    builder.render();
+    builder.control("new-questionnaire-source").props.onChange({ target: { value: `saved:${sourceId}` } });
+    builder.control("new-questionnaire-name").props.onChange({ target: { value: title } });
+    builder.render();
+    await builder.button("Create questionnaire").props.onClick();
+    builder.render();
+    const saved = storedDefinitions.find((item) => item.title === title);
+    assert.ok(saved, "the new questionnaire must already exist on the server");
+    await builder.button("All questionnaires").props.onClick();
+    builder.render();
+    assert.ok(builder.control(`Actions for ${title}`), "the saved copy must appear in the library");
+    return saved;
+  }
+
+  const first = await createCopy(harness, "First copy", live.id);
+  const second = await createCopy(harness, "Second copy", first.id);
+  assert.notEqual(first.id, second.id);
+  assert.deepEqual(second.pages, first.pages);
+  assert.equal(calls.filter(({ options }) => options.method === "POST").length, 2);
+  assert.equal(storedDefinitions.find((item) => item.id === live.id).status, "active");
+
+  // Remount without the editor's local state, just as on a browser reload.
+  const reloaded = createHarness(AdminQuestionnaireBuilder, { embeddedInMatter: false });
+  reloaded.render();
+  await flushEffects(reloaded);
+  assert.ok(reloaded.control("Actions for First copy"));
+  reloaded.control("Actions for Second copy").props.onClick();
+  reloaded.render();
+  await reloaded.button("Make active").props.onClick();
+  reloaded.render();
+
+  const activation = calls.find(({ options }) => options.method === "PATCH");
+  assert.equal(activation.url, `/api/questionnaire-definitions/${second.id}`);
+  assert.deepEqual(JSON.parse(activation.options.body), { status: "active", revision: 1 });
+  assert.equal(storedDefinitions.find((item) => item.id === second.id).status, "active");
+  assert.equal(storedDefinitions.find((item) => item.id === live.id).status, "archived");
+  assert.equal(storedDefinitions.find((item) => item.id === first.id).status, "draft");
+});
+
+test("failed copy creation keeps the dialog open for retry and leaves the original active", async (t) => {
+  const { harness, storedDefinitions } = await mountBuilder(t);
+  const workingFetch = globalThis.fetch;
+  globalThis.fetch = async (url, options = {}) => options.method === "POST"
+    ? jsonResponse({ error: "Could not save the draft. Please retry." }, 500)
+    : workingFetch(url, options);
+
+  harness.button("Add questionnaire").props.onClick();
+  harness.render();
+  harness.control("new-questionnaire-name").props.onChange({ target: { value: "Retry copy" } });
+  harness.render();
+  await harness.button("Create questionnaire").props.onClick();
+  harness.render();
+  assert.equal(harness.control("new-questionnaire-name").props.value, "Retry copy");
+  assert.ok(text(harness.tree).includes("Could not save the draft. Please retry."));
+  assert.equal(storedDefinitions.length, 1);
+  assert.equal(storedDefinitions[0].status, "active");
+  assert.equal(harness.button("Create questionnaire").props.disabled, false);
+
+  globalThis.fetch = workingFetch;
+  await harness.button("Create questionnaire").props.onClick();
+  harness.render();
+  assert.equal(harness.maybeControl("new-questionnaire-name"), undefined);
+  assert.equal(storedDefinitions.length, 2);
+  assert.equal(storedDefinitions[1].title, "Retry copy");
+  assert.equal(storedDefinitions[1].status, "draft");
+});
+
+test("creating a blank questionnaire saves an empty draft immediately", async (t) => {
+  const { harness, storedDefinitions } = await mountBuilder(t);
+  harness.button("Add questionnaire").props.onClick();
+  harness.render();
+  harness.find((node) => node.type === "input" && node.props.type === "radio"
+    && node.props.name === "create-mode" && !node.props.checked).props.onChange();
+  harness.control("new-questionnaire-name").props.onChange({ target: { value: "Blank draft" } });
+  harness.render();
+  await harness.button("Create questionnaire").props.onClick();
+  harness.render();
+
+  const saved = storedDefinitions.find((item) => item.title === "Blank draft");
+  assert.ok(saved, "even an empty questionnaire should be added when Create is clicked");
+  assert.equal(saved.status, "draft");
+  assert.equal(saved.revision, 1);
+  assert.deepEqual(saved.pages, []);
+  assert.deepEqual(saved.navigation, { mode: "definition", groups: ["main-applicant"] });
 });
 
 test("Add questionnaire is also available in the proposed layout", async (t) => {
@@ -2209,7 +2308,7 @@ test("a question card's trash action confirms, deletes, marks the builder dirty 
   const dialog = deleteDialog(harness);
   assert.equal(dialog.props.role, "alertdialog");
   assert.match(text(dialog), /Delete the question “Is your name spelt differently anywhere\?”\?/);
-  assert.match(text(dialog), /It will disappear from this questionnaire for future clients\./);
+  assert.match(text(dialog), /It will disappear from the client portal when these changes are published\./);
   assert.match(text(dialog), /Answers clients have already saved will not be deleted\./);
   assert.doesNotMatch(text(dialog), /follow-up/);
 
@@ -2348,30 +2447,24 @@ test("a display rule elsewhere blocks deletion, while table columns and prefill 
   assert.deepEqual(record.metadata.presentation.columns, [{ key: "family_name", label: "Family Name" }]);
 });
 
-test("legacy locked pages offer no question deletion", async (t) => {
+test("legacy pages allow question deletion while other structure remains locked", async (t) => {
   const definition = otherPersonalDetailsDefinition();
   definition.pages[0].metadata = { renderer: "legacy", builtInPageId: "spouse-other", profileRole: "spouse" };
   const { harness, calls } = await openDefinitionInEditor(t, definition);
-
-  assert.equal(
-    harness.nodes().some((node) => node.type === "button" && /^Delete /.test(node.props["aria-label"] || "")),
-    false,
-    "question cards on a locked page have no trash action",
-  );
+  assert.ok(harness.nodes().some((node) => node.type === "button" && /^Delete /.test(node.props["aria-label"] || "")));
   harness.control("Edit Is your name spelt differently anywhere?").props.onClick();
   harness.render();
-  assert.ok(followUpDialogOf(harness), "locked pages also edit in the dialog, with structure locked");
-  assert.equal(harness.button("Delete question").props.disabled, true);
+  assert.notEqual(harness.button("Delete question").props.disabled, true);
   const dialogAdds = [...walk(followUpDialogOf(harness))].filter((node) => node.type === "button" && /^Add (question|field)/.test(text(node)));
-  assert.ok(dialogAdds.every((node) => node.props.disabled), "no structural additions on a locked page");
-
-  harness.control("Edit Do you use a Chinese Commercial Code?").props.onClick();
+  assert.ok(dialogAdds.every((node) => node.props.disabled));
+  harness.button("Delete question").props.onClick();
   harness.render();
-  harness.control("Edit “Chinese Commercial Code”").props.onClick();
-  harness.render();
-  assert.equal(harness.button("Delete question").props.disabled, true);
-  assert.equal(deleteDialog(harness), undefined);
-  assert.equal(calls.some(({ options }) => options.method === "PUT"), false);
+  confirmDeletion(harness);
+  await harness.button("Save changes").props.onClick();
+  const saved = savedQuestionnairePage(calls);
+  assert.equal(saved.metadata.renderer, "legacy");
+  assert.equal(saved.questions.some((question) => question.answerKey === "other_spelling"), false);
+  assert.ok(saved.metadata.removedQuestions.length);
 });
 
 // ── Sidebar navigation matches the Client Portal ──────────────────────────────────────────
@@ -2590,6 +2683,27 @@ test("sidebar sections reorder by drag and drop or by the move buttons, and the 
   const saved = JSON.parse(calls.find(({ options }) => options.method === "PUT").options.body);
   const byOrder = [...saved.pages].sort((left, right) => left.order - right.order).map((page) => page.title);
   assert.deepEqual(byOrder, ["Work authorisation", "Employer background"]);
+});
+
+test("standard questionnaire sections can be reordered directly and reopen in the saved order", async (t) => {
+  const definition = builtIn482();
+  const { harness, calls } = await openDefinitionInEditor(t, definition);
+  const details = definition.pages.find((page) => page.route.endsWith("/main-applicant/details"));
+  const language = definition.pages.find((page) => page.route.endsWith("/main-applicant/language"));
+  const before = sidebarSections(harness).map((section) => section.label);
+  assert.equal(sidebarRow(details.id)(harness).props.draggable, true);
+  dragAndDrop(harness, sidebarRow(language.id), sidebarRow(details.id));
+  assert.deepEqual(sidebarSections(harness).slice(2, 7).map((section) => section.label), ["Language", "Details", "Other Names", "Identity", "Other Family"]);
+  harness.control("Move Language later").props.onClick();
+  harness.render();
+  assert.deepEqual(sidebarSections(harness).slice(2, 4).map((section) => section.label), ["Details", "Language"]);
+  await harness.button("Save changes").props.onClick();
+  const saved = JSON.parse(calls.find(({ options }) => options.method === "PUT").options.body);
+  assert.equal(saved.navigation.mode, "ordered");
+  assert.equal(saved.pages.length, definition.pages.length);
+  const reloaded = await openDefinitionInEditor(t, saved);
+  assert.deepEqual(sidebarSections(reloaded.harness).map((section) => section.label), sidebarSections(harness).map((section) => section.label));
+  assert.deepEqual(sidebarSections(reloaded.harness).map((section) => section.label).sort(), [...before].sort());
 });
 
 test("questions reorder inside a section by drag and drop or by the move buttons, and the order is saved", async (t) => {

@@ -1,11 +1,9 @@
 import { validateDefinitionCrmMappings } from "./questionnaireCrmContract.js";
 import { isQuestionnaireDisplayItem } from "./questionnaireContentItems.js";
+import { applyQuestionRemovalsToBaseline, recordQuestionRemovals } from "./questionnaireQuestionDeletion.js";
 import {
   canonicalNavigation,
-  getIncludedGroupKeys,
   getNavigationIssues,
-  getPageGroupKey,
-  isDefinitionNavigation,
 } from "./questionnaireNavigationModel.js";
 
 export const QUESTIONNAIRE_DEFINITIONS_COLLECTION = "questionnaireDefinitions";
@@ -1092,10 +1090,6 @@ export function getQuestionnaireDefinitionIssues(input, options = {}) {
   }
 
   issues.push(...getNavigationIssues(definition));
-  const excludedGroupKeys = isDefinitionNavigation(definition) && Array.isArray(definition.navigation?.groups)
-    ? new Set(["main-applicant", "spouse-partner", "children", "non-migrating", "family-sponsor", "relationships", "all-applicants", "shared"]
-        .filter((key) => !getIncludedGroupKeys(definition).includes(key)))
-    : new Set();
 
   if (!Array.isArray(definition.pages)) {
     issues.push("definition.pages must be an array");
@@ -1197,10 +1191,8 @@ export function getQuestionnaireDefinitionIssues(input, options = {}) {
       if (pageQuestionCount > QUESTIONNAIRE_DEFINITION_LIMITS.maxQuestionsPerPage) {
         issues.push(`${pagePath} cannot contain more than ${QUESTIONNAIRE_DEFINITION_LIMITS.maxQuestionsPerPage} questions including follow-ups`);
       }
-      // Sections in an excluded group are hidden from clients, so they may stay empty.
-      if (definition.status === "active" && pageQuestionCount === 0 && !excludedGroupKeys.has(getPageGroupKey(page))) {
-        issues.push(`${pagePath} must contain at least one question when active`);
-      }
+      // A page may be intentionally empty after its final question is removed.
+      // Keep its route and completion key so clients can continue and saved answers survive.
     });
   }
 
@@ -1392,6 +1384,7 @@ function structuralMetadata(metadata, nested = false) {
   const result = {};
   for (const [key, value] of Object.entries(metadata)) {
     if (key === "crm" || key.startsWith("original")) continue;
+    if (["removedQuestions", "removedAnswerKeys", "removedFollowUps"].includes(key)) continue;
     if (!nested && ["legacyCatalogVersion", "titleIncludesPerson", "titleTemplate"].includes(key)) continue;
     if (key === "presentation") result.presentation = structuralPresentation(value);
     else if (key === "fields") result.fields = (value || []).map(structuralQuestion);
@@ -1418,7 +1411,7 @@ function structuralPage(page) {
     sectionKey: page.sectionKey,
     completionKey: page.completionKey,
     scope: page.scope,
-    order: page.order,
+    // Sidebar order does not change the legacy form's answer contract.
     metadata: structuralMetadata(page.metadata),
     questions: (page.questions || []).map(structuralQuestion),
     introBlocks: (page.introBlocks || []).map((block) => ({
@@ -1438,6 +1431,8 @@ function canonicalStructure(value) {
 export function assertQuestionnaireDefinitionStructureEditable(current, next, options = {}) {
   const normalizedCurrent = normalizeQuestionnaireDefinition(current, options);
   const normalizedNext = normalizeQuestionnaireDefinition(next, options);
+  const currentPages = new Map(normalizedCurrent.pages.map((page) => [page.id, page]));
+  normalizedNext.pages = normalizedNext.pages.map((page) => currentPages.has(page.id) ? recordQuestionRemovals(currentPages.get(page.id), page) : page);
   const nextPages = new Map(normalizedNext.pages.map((page) => [page.id, page]));
   const issues = [];
   normalizedCurrent.pages.forEach((page) => {
@@ -1451,7 +1446,7 @@ export function assertQuestionnaireDefinitionStructureEditable(current, next, op
       issues.push(`${page.title}: dynamic-renderer parity is not certified; keep this shipped page on its legacy renderer`);
       return;
     }
-    const before = JSON.stringify(canonicalStructure(structuralPage(page)));
+    const before = JSON.stringify(canonicalStructure(structuralPage(applyQuestionRemovalsToBaseline(page, candidate))));
     const after = JSON.stringify(canonicalStructure(structuralPage(candidate)));
     if (before !== after) {
       issues.push(`${page.title}: answer structure is locked until dynamic-renderer parity is certified`);

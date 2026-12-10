@@ -3,6 +3,7 @@ import path from "node:path";
 import { registerHooks } from "node:module";
 import { pathToFileURL } from "node:url";
 import { test } from "node:test";
+import { createQuestionnaireDraft } from "../src/lib/questionnaireDrafts.js";
 
 const definitions = new Map();
 const revisions = new Map();
@@ -40,6 +41,9 @@ function queryRef(collectionName, filters = [], limitCount = null) {
     },
     limit(value) {
       return queryRef(collectionName, filters, value);
+    },
+    async get() {
+      return querySnapshot(this);
     },
   };
 }
@@ -133,7 +137,8 @@ const hooks = registerHooks({
   },
 });
 
-const { POST } = await import("../src/app/api/questionnaire-definitions/route.js");
+const { GET, POST } = await import("../src/app/api/questionnaire-definitions/route.js");
+const { PATCH } = await import("../src/app/api/questionnaire-definitions/[definitionId]/route.js");
 hooks.deregister();
 delete globalThis.__questionnaireDraftRouteDependencies;
 
@@ -224,4 +229,79 @@ test("creating a live copy checks the current live structure before archiving it
   assert.equal(definitions.get(live.id).status, "archived");
   assert.equal(definitions.get(replacement.id).status, "active");
   assert.equal(definitionAudienceQueries, 1);
+});
+
+test("copying a copy persists both drafts and activation replaces only the current questionnaire for that audience", async () => {
+  definitions.clear();
+  revisions.clear();
+  const live = definition({ id: "live-482", status: "active", revision: 7 });
+  const otherAudience = {
+    ...definition({ id: "live-186", status: "active", revision: 5 }),
+    visaContexts: ["186"],
+  };
+  definitions.set(live.id, clone(live));
+  definitions.set(otherAudience.id, clone(otherAudience));
+
+  async function createCopy(source, id) {
+    const response = await POST(new Request("https://portal.test/api/questionnaire-definitions", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(createQuestionnaireDraft(source, id)),
+    }));
+    assert.equal(response.status, 201);
+    return (await response.json()).definition;
+  }
+
+  const first = await createCopy(live, "first-copy");
+  const second = await createCopy(first, "second-copy");
+  assert.equal(first.status, "draft");
+  assert.equal(second.status, "draft");
+  assert.equal(second.revision, 1);
+  assert.deepEqual(second.pages, first.pages);
+  assert.deepEqual(definitions.get(live.id), live);
+  const createdList = await (await GET()).json();
+  assert.deepEqual(new Set(createdList.definitions.map((item) => item.id)),
+    new Set([live.id, otherAudience.id, first.id, second.id]));
+
+  const response = await PATCH(new Request(`https://portal.test/api/questionnaire-definitions/${second.id}`, {
+    method: "PATCH",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ status: "active", revision: second.revision }),
+  }), { params: Promise.resolve({ definitionId: second.id }) });
+  assert.equal(response.status, 200);
+  const published = (await response.json()).definition;
+  assert.equal(published.status, "active");
+  assert.equal(published.revision, 2);
+  assert.deepEqual(published.pages, second.pages);
+  assert.equal(definitions.get(live.id).status, "archived");
+  assert.equal(definitions.get(live.id).revision, 8);
+  assert.equal(definitions.get(first.id).status, "draft");
+  assert.deepEqual(definitions.get(otherAudience.id), otherAudience);
+  assert.equal(revisions.get(`${live.id}__7`).status, "active");
+  assert.equal(revisions.get(`${live.id}__8`).status, "archived");
+  assert.equal(revisions.get(`${second.id}__1`).status, "draft");
+  assert.equal(revisions.get(`${second.id}__2`).status, "active");
+  const savedList = await (await GET()).json();
+  assert.deepEqual(savedList.definitions.filter((item) => item.status === "active").map((item) => item.id).sort(),
+    [otherAudience.id, second.id].sort());
+});
+
+test("an empty definition-driven questionnaire can be saved as a draft on creation", async () => {
+  definitions.clear();
+  revisions.clear();
+  const response = await POST(new Request("https://portal.test/api/questionnaire-definitions", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      ...definition({ id: "blank-draft", status: "draft", revision: 0 }),
+      navigation: { mode: "definition", groups: ["main-applicant"] },
+      pages: [],
+    }),
+  }));
+  assert.equal(response.status, 201);
+  const saved = (await response.json()).definition;
+  assert.equal(saved.status, "draft");
+  assert.equal(saved.revision, 1);
+  assert.deepEqual(saved.pages, []);
+  assert.deepEqual(saved.navigation, { mode: "definition", groups: ["main-applicant"] });
 });

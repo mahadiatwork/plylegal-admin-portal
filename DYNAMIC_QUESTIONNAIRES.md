@@ -2,6 +2,8 @@
 
 The admin portal manages JSON questionnaire definitions at **Admin → Questionnaires**. Owners can edit visible copy on an active questionnaire, or use **Copy as draft** / **Add questionnaire** to prepare a separate draft. Saving a draft does not affect clients; **Make active** publishes it for its visa audience and makes the previously active questionnaire inactive.
 
+**Create questionnaire** and **Copy as draft** save the new draft immediately and add it to the questionnaire list. A saved copy can be copied again, and remains available after refreshing or leaving the editor. Subsequent **Save changes** updates that draft. If creation fails, the error is shown without switching to an unsaved copy; the creation dialog stays open for retry.
+
 ## Stages
 
 | Stage | Stored status | Meaning |
@@ -88,7 +90,7 @@ Definitions override registered client page slots; they do not create new URLs o
 ## Promoted (certified) built-in pages — full builder control
 
 Built-in pages start on the legacy renderer (`metadata.renderer: "legacy"`): the client shows
-its hand-written page and only the wording is editable. A page is **promoted** once its route
+its hand-written page; wording edits and question removal are supported. A page is **promoted** once its route
 is listed in a certified-routes list (for temporary work: `TEMPORARY_WORK_CERTIFIED_ROUTES` in
 `src/lib/questionnaireBuiltInTemporaryWorkDynamic.js`) after the Client Portal parity suite
 proves it renders and saves identically (`plylegal-client-portal/e2e/questionnaire-dynamic-parity.spec.js`).
@@ -133,25 +135,28 @@ follow-ups of follow-ups. From there administrators add a follow-up for an answe
 show it (one answer saves `equals`, several save `in`; any further rules are kept), reorder within an
 answer, change a popup field's answer type, and delete. New follow-ups are inserted directly after the
 questions their trigger already reveals. The tree is built by `src/lib/questionnaireConditionalBranches.js`.
-Locked legacy pages open the same dialog for wording only. The classic layout is unchanged.
+Legacy pages open the same dialog for wording edits and question removal. The classic layout is unchanged.
 
 ## Deleting questions
 
-On pages whose structure is editable (dynamic or certified), each question card has a trash button next to
+Every question, including built-in defaults on legacy pages, can be removed. Each question card has a trash button next to
 its pencil, and the question editor and follow-up dialog have **Delete**. A confirmation names the question
 and explains that it disappears for future clients while answers clients have already saved are kept (the
 client never deletes stored keys a page no longer manages, `preserveUnmanagedAnswers`). The question goes
 together with its follow-ups, which the confirmation lists. If any other display rule (on this page, a popup
 field or another page, including `anyOf` groups) reads its answer, deletion is blocked and the confirmation
 names those items. Page `metadata.prefill` rules and repeater table columns for the removed answers are
-removed, and the confirmation lists them. Legacy locked pages offer no deletion. Logic:
-`src/lib/questionnaireQuestionDeletion.js`.
+removed, and the confirmation lists them. Removing the final field in a popup removes that list in the same confirmation. Empty pages remain empty and allow Continue; they never restore the built-in questions. Logic: `src/lib/questionnaireQuestionDeletion.js`.
+
+Removal is separate from dynamic-renderer certification. The server records original descriptors in `metadata.removedQuestions` (and answer keys in `removedAnswerKeys`) on the page or repeater. Save, reload, catalog migration and publication retain those removals. Other structural edits to uncertified pages remain protected. The client uses `questionnaires/removals.js`, `useQuestionnaireForm` and `QuestionnaireForm` to hide removed legacy fields and ignore only their validation errors; remaining form controls keep their original implementation. Completion and review use the remaining definition questions. Saved answers are retained, including nested popup and member data.
+
+Local proof: run `node scripts/export-question-removal-fixture.mjs` in the admin repo, then `npx playwright test -c playwright.parity.config.mjs e2e/questionnaire-question-removal.spec.js --workers=1` in the client with its localStorage server on port 5015. No live Firebase writes are needed.
 
 ## Builder sidebar (matches the Client Portal)
 
-The builder sidebar lists sections exactly as the client sidebar does: the client's navigation labels
+The builder sidebar lists sections as the client sidebar does: the client's navigation labels
 (e.g. "Other Names", not the page heading "Main Applicant's Other Details"), its order and grouping
-(Getting Started, Included Applicants, Main Applicant with Other Family after Contact Details, Spouse/Partner,
+(by default: Getting Started, Included Applicants, Main Applicant with Other Family after Contact Details, Spouse/Partner,
 Child, then All Applicants and the other route groups), and one running step number over the numbered items,
 so there are no gaps. Pages hidden from the new layout, and Other Family member template pages (which the
 client lists without numbers), take no number. The number on the right is the page's client-facing question
@@ -159,6 +164,18 @@ count. Labels come from `src/lib/questionnaireNavigation.js`, which mirrors
 `plylegal-client-portal/src/lib/routes.js` (a unit test compares the two when both repos are present); update
 both together. Page headings are unchanged. A page whose route the client does not list keeps its heading as
 its label, and an optional `page.metadata.navigationTitle` overrides the label. Saved definitions need no migration.
+
+Sections can be reordered directly in the sidebar with drag and drop or the move arrows, within their existing
+group. On a standard questionnaire, the first move saves `navigation: { mode: "ordered", sectionOrder: [...] }`
+using stable template routes, and updates `page.order`. The client applies that order to its sidebar and
+Next/Previous routes for each person; Included Applicants Continue opens the new first section. Standard groups,
+fallback pages, progress, submission requirements and stored answers are preserved. Workflow steps stay fixed.
+Legacy section order can be changed without dynamic-renderer certification; the answer structure remains protected.
+The shared sorting logic is mirrored in admin `questionnaireSectionOrder.js` and client `questionnaires/sectionOrder.js`.
+
+Local proof: with the client's localStorage server on port 5015, run
+`npx playwright test -c playwright.parity.config.mjs e2e/questionnaire-section-order.spec.js --workers=2`.
+The test exports fixtures from the sibling admin repository using `scripts/export-section-order-fixtures.mjs`.
 
 ## Custom structure (definition-driven navigation)
 
