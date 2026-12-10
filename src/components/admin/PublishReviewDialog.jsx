@@ -20,6 +20,7 @@ export function PublishReviewDialog({ review, onCancel, onConfirm }) {
   const needsNote = hasChanges;
   const noteOk = !needsNote || note.trim().length >= 3;
   const risky = (comparison?.changes || []).filter((change) => change.risky);
+  const others = (comparison?.changes || []).filter((change) => !change.risky);
 
   useEffect(() => {
     noteRef.current?.focus();
@@ -54,27 +55,40 @@ export function PublishReviewDialog({ review, onCancel, onConfirm }) {
           </button>
         </div>
 
-        <div className="min-h-0 flex-1 space-y-4 overflow-y-auto px-6 py-4">
-          {live ? (
+        {live ? (
+          <div className="space-y-3 border-b border-[#e1ebe6] px-6 py-3">
+            <ChangeSummaryChips summary={comparison?.summary} />
+            {risky.length ? (
+              <div className="flex items-start gap-2 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-900" role="note">
+                <CircleAlert className="mt-0.5 h-4 w-4 shrink-0" />
+                <p>
+                  {risky.length} {risky.length === 1 ? "change needs" : "changes need"} a careful look (shown first). Removing or reshaping a question can affect answers clients have already saved.
+                </p>
+              </div>
+            ) : null}
+          </div>
+        ) : null}
+
+        <div className="min-h-0 flex-1 space-y-5 overflow-y-auto bg-white px-6 py-4">
+          {live && hasChanges ? (
             <>
-              <ChangeSummaryChips summary={comparison?.summary} />
               {risky.length ? (
-                <div className="flex items-start gap-2 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-900" role="note">
-                  <CircleAlert className="mt-0.5 h-4 w-4 shrink-0" />
-                  <p>
-                    {risky.length} {risky.length === 1 ? "change" : "changes"} below {risky.length === 1 ? "is" : "are"} marked <strong>Check</strong>:
-                    removing or reshaping a question can affect answers clients have already saved. Please look at {risky.length === 1 ? "it" : "them"} before publishing.
-                  </p>
+                <div>
+                  <h3 className="mb-2 text-sm font-semibold text-amber-900">Needs a careful look</h3>
+                  <ChangeList changes={risky} />
                 </div>
               ) : null}
-              {hasChanges ? (
-                <ChangeList changes={comparison.changes} />
-              ) : (
-                <p className="rounded-lg border border-[#e1ebe6] bg-[#f6faf8] px-3 py-3 text-sm text-[#2f4a41]">
-                  This version is identical to the live questionnaire. Nothing will change for clients.
-                </p>
-              )}
+              {others.length ? (
+                <div>
+                  <h3 className="mb-2 text-sm font-semibold text-[#17372e]">{risky.length ? "Everything else" : "What will change"}</h3>
+                  <ChangeList changes={others} />
+                </div>
+              ) : null}
             </>
+          ) : live ? (
+            <p className="rounded-lg border border-[#e1ebe6] bg-[#f6faf8] px-3 py-3 text-sm text-[#2f4a41]">
+              This version is identical to the live questionnaire. Nothing will change for clients.
+            </p>
           ) : null}
 
           <div>
