@@ -19,6 +19,7 @@ export const PREVIEW_MESSAGE = Object.freeze({
   RESET: "ply:preview:reset",
   LOCATION: "ply:preview:location",
   INVALID: "ply:preview:invalid",
+  CLOSE: "ply:preview:close",
 });
 
 /**

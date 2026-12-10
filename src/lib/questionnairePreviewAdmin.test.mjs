@@ -164,13 +164,16 @@ test("inbound iframe events must match origin and window", () => {
   ), false);
 });
 
-test("preview person ids match the Client Portal sample people", async (t) => {
+test("preview messages and person ids match the Client Portal contract", async (t) => {
   const clientModule = path.resolve("..", "plylegal-client-portal", "src", "lib", "questionnairePreview", "sampleApplicants.js");
   if (!existsSync(clientModule)) {
     t.skip("sibling client repository is not present");
     return;
   }
   const { PREVIEW_PROFILE_IDS } = await import(`file://${clientModule.replace(/\\/g, "/")}`);
+  const clientProtocol = new URL("./protocol.js", `file://${clientModule.replace(/\\/g, "/")}`);
+  const { PREVIEW_MESSAGE: clientMessages } = await import(clientProtocol.href);
+  assert.deepEqual(PREVIEW_MESSAGE, clientMessages);
   assert.equal(PREVIEW_PERSON_IDS["main-applicant"], PREVIEW_PROFILE_IDS.main);
   assert.equal(PREVIEW_PERSON_IDS["spouse-partner"], PREVIEW_PROFILE_IDS.spouse);
   assert.deepEqual([...PREVIEW_PERSON_IDS.children], [PREVIEW_PROFILE_IDS.child1, PREVIEW_PROFILE_IDS.child2]);

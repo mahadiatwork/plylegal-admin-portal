@@ -3059,7 +3059,6 @@ export default function AdminQuestionnaireBuilder({
   );
   const [editorLayout, setEditorLayout] = useState(() => normalizeBuilderLayout(initialLayout));
   const [previewOpen, setPreviewOpen] = useState(false);
-  const [previewExpanded, setPreviewExpanded] = useState(false);
   const [previewPersonId, setPreviewPersonId] = useState(PREVIEW_PERSON_IDS["main-applicant"]);
   const [expandedPageGroupKeys, setExpandedPageGroupKeys] = useState([]);
   const [newSectionDialog, setNewSectionDialog] = useState(null);
@@ -5585,11 +5584,11 @@ export default function AdminQuestionnaireBuilder({
                 <Button
                   type="button"
                   variant="outline"
-                  aria-pressed={previewOpen}
+                  aria-haspopup="dialog"
                   data-testid="toggle-client-preview"
                   className={`border-[#c7d8d0] bg-white ${previewOpen ? "text-[#17372e] ring-1 ring-[#4F726B]/40" : "text-[#38564b]"}`}
                   disabled={isBusy}
-                  onClick={() => setPreviewOpen((current) => !current)}
+                  onClick={() => setPreviewOpen(true)}
                 >
                   <Eye />Client preview
                 </Button>
@@ -5644,7 +5643,6 @@ export default function AdminQuestionnaireBuilder({
                   </Button>
                 </div>
               ) : null}
-              <div className={previewOpen ? "flex flex-col gap-5 xl:flex-row xl:items-start" : ""}>
               <div className={`min-w-0 flex-1 ${editorLayout === BUILDER_LAYOUTS.PROPOSED
                 ? "questionnaire-proposed-portal grid overflow-hidden rounded-2xl border border-white/70 bg-[#FAF8F5] text-sm font-normal shadow-[0_4px_24px_rgba(20,40,30,0.05)] lg:grid-cols-[320px_minmax(0,1fr)]"
                 : "grid gap-5 lg:grid-cols-[260px_minmax(0,1fr)]"}`}>
@@ -6378,21 +6376,18 @@ export default function AdminQuestionnaireBuilder({
                   )}
                 </main>
               </div>
-              {previewOpen ? (
-                <QuestionnaireClientPreview
-                  open={previewOpen}
-                  onClose={() => setPreviewOpen(false)}
-                  expanded={previewExpanded}
-                  onToggleExpanded={() => setPreviewExpanded((current) => !current)}
-                  definition={definition}
-                  activePage={activePage}
-                  previewPersonId={previewPersonId}
-                  onPreviewPersonChange={setPreviewPersonId}
-                />
-              ) : null}
-              </div>
             </fieldset>
           )}
+          {definition && previewOpen ? (
+            <QuestionnaireClientPreview
+              open={previewOpen}
+              onClose={() => setPreviewOpen(false)}
+              definition={definition}
+              activePage={activePage}
+              previewPersonId={previewPersonId}
+              onPreviewPersonChange={setPreviewPersonId}
+            />
+          ) : null}
           {definition ? <BuilderSaveActions isBusy={isBusy} isDirty={isDirty} isSaving={isSaving} savedDefinition={savedDefinition} onCancel={discardDefinitionChanges} onSave={() => saveDefinition()} /> : null}
         </div>
     );

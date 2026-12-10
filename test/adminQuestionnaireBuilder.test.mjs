@@ -568,13 +568,18 @@ test("Client preview opens with the current unsaved definition and selected appl
   assert.equal(preview().props.previewPersonId, questionnairePreviewAdmin.PREVIEW_PERSON_IDS["main-applicant"]);
   assert.equal(preview().props.activePage.id, preview().props.definition.pages[0].id);
 
-  const question = preview().props.activePage.questions.find((item) => item.id === "eligibility-internal-id");
-  harness.control(`Edit ${question.label}`).props.onClick();
+  // Editing resumes after the modal is closed; the next opening uses the unsaved draft.
+  preview().props.onClose();
   harness.render();
-  harness.control(`inline-label-${question.id}`).props.onChange({ target: { value: "Unsaved preview wording" } });
+
+  harness.control("Edit Eligibility source").props.onClick();
   harness.render();
-  assert.equal(preview().props.activePage.questions.find((item) => item.id === question.id).label, "Unsaved preview wording");
-  assert.equal(preview().props.definition.pages[0].questions.find((item) => item.id === question.id).label, "Unsaved preview wording");
+  harness.control("inline-label-eligibility-internal-id").props.onChange({ target: { value: "Unsaved preview wording" } });
+  harness.render();
+  harness.find((node) => node.props["data-testid"] === "toggle-client-preview").props.onClick();
+  harness.render();
+  assert.equal(preview().props.activePage.questions.find((item) => item.id === "eligibility-internal-id").label, "Unsaved preview wording");
+  assert.equal(preview().props.definition.pages[0].questions.find((item) => item.id === "eligibility-internal-id").label, "Unsaved preview wording");
   assert.equal(calls.some(({ options }) => ["POST", "PUT", "PATCH"].includes(options.method)), false);
 
   preview().props.onPreviewPersonChange(questionnairePreviewAdmin.PREVIEW_PERSON_IDS.children[1]);

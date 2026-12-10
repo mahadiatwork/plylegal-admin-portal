@@ -195,7 +195,10 @@ data model, the client/admin files involved and the end-to-end proof. In short:
 
 ## Client preview (builder)
 
-**Client preview** in the builder header embeds the real Client Portal in an iframe. It is not an
+**Client preview** in the builder header opens a large modal dialog containing the real Client Portal
+in an iframe. The editor keeps its full width behind the dialog. Close it with the close button,
+Escape, or the backdrop to return to editing. Desktop/mobile controls resize the preview inside
+the dialog. It is not an
 imitation: the client renders the same layout, sidebar (`DefinitionNavigation`), dynamic renderer,
 legacy pages (with `QuestionnaireCopyProvider` wording/removal), validation, repeaters, progress and
 Previous/Continue. It shows the builder's **in-memory** definition, so saving or making the
@@ -221,7 +224,7 @@ questionnaire active is not required.
   “skipped”; a fetch guard blocks CRM, upload, dependant and remote-definition calls. Submission
   updates only the synthetic preview application.
 - Invalid edits never replace the last valid preview: the admin validates before sending and the
-  panel shows “Awaiting a valid update”; the client also rejects malformed definitions/messages.
+  dialog shows “Awaiting a valid update”; the client also rejects malformed definitions/messages.
   Both portals check options, follow-ups and nested repeater fields with matching validators.
 - Preview never falls back to the published definition (or a published legacy page) for a route
   the builder did not send. Code-owned workflow pages (start, Included Applicants, Other Family
