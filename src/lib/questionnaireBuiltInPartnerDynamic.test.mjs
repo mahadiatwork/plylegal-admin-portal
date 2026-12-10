@@ -1,0 +1,62 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { questionnaireBuiltInTemplates } from "./questionnaireBuiltIns.js";
+import { hydrateLegacyQuestionnaireDefinition } from "./questionnaireLegacyProtection.js";
+import { PARTNER_TRAVEL_HISTORY_ROUTE } from "./questionnaireBuiltInPartnerDynamic.js";
+
+const partner = questionnaireBuiltInTemplates.find((item) => item.visaType === "partner");
+const travelPage = (definition) => definition.pages.find((page) => page.route === PARTNER_TRAVEL_HISTORY_ROUTE);
+const repeater = (page) => page.questions.find((question) => question.type === "repeater");
+
+test("Partner Travel History is promoted and records can cover several applicants", () => {
+  const page = travelPage(partner);
+  assert.equal(page.metadata.renderer, undefined);
+  assert.equal(page.metadata.dynamicParity, "certified");
+  const fields = repeater(page).metadata.fields;
+  assert.equal(fields[0].answerKey, "applicant_ids");
+  assert.equal(fields[0].optionsSource, "applicantIds");
+  assert.equal(fields[0].metadata.collection, "multi-select-array");
+});
+
+test("saved answer keys are unchanged so existing client answers keep loading", () => {
+  const page = travelPage(partner);
+  assert.equal(repeater(page).answerKey, "travel_history");
+  assert.ok(page.questions.some((question) => question.answerKey === "has_travel_history"));
+  assert.equal(page.metadata.storagePath, "partner_travel");
+  assert.deepEqual(repeater(page).visibleIf, [{ field: "has_travel_history", op: "equals", value: "yes" }]);
+  const keys = repeater(page).metadata.fields.map((field) => field.answerKey);
+  for (const key of ["country", "is_current_location", "reason_for_visit", "other_reason_details", "legal_status", "date_arrived", "departure"]) {
+    assert.ok(keys.includes(key), `${key} must still exist`);
+  }
+});
+
+test("broken wording from the old page is fixed", () => {
+  const fields = repeater(travelPage(partner)).metadata.fields;
+  const byKey = Object.fromEntries(fields.map((field) => [field.answerKey, field]));
+  assert.equal(byKey.is_current_location.label, "Is this applicant's current location?");
+  assert.equal(byKey.departure.label, "Departure Date");
+  assert.equal(byKey.departure.metadata.fieldGroup.label, "Departure Date");
+});
+
+test("dates keep the old page's storage format", () => {
+  const arrival = repeater(travelPage(partner)).metadata.fields.find((field) => field.answerKey === "date_arrived");
+  assert.deepEqual(arrival.metadata.dateFormat, { day: "padded", month: "name" });
+});
+
+test("every other Partner page stays on the legacy renderer", () => {
+  assert.equal(partner.pages.filter((page) => page.metadata?.dynamicParity === "certified").length, 1);
+  assert.ok(partner.pages.filter((page) => page.route !== PARTNER_TRAVEL_HISTORY_ROUTE && page.metadata?.renderer === "legacy").length >= 40);
+});
+
+test("a saved legacy copy is promoted without losing the owner's wording", () => {
+  const saved = structuredClone(partner);
+  const page = travelPage(saved);
+  page.metadata = { ...page.metadata, renderer: "legacy" };
+  delete page.metadata.dynamicParity;
+  page.title = "Travel history (owner wording)";
+  repeater(page).metadata.fields = repeater(page).metadata.fields.filter((field) => field.answerKey !== "applicant_ids");
+  const hydrated = travelPage(hydrateLegacyQuestionnaireDefinition(saved));
+  assert.equal(hydrated.metadata.renderer, undefined);
+  assert.equal(hydrated.title, "Travel history (owner wording)");
+  assert.equal(repeater(hydrated).metadata.fields[0].answerKey, "applicant_ids");
+});

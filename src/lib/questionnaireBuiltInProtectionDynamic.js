@@ -53,11 +53,11 @@ export function enrichProtectionTravelHistoryPage(page) {
     const picker = {
       id: `${question.id}-applicant_ids`,
       answerKey: "applicant_ids",
-      label: "Applicant Ids",
+      label: "Which applicants",
       type: "select",
       required: true,
       optionsSource: "applicantIds",
-      metadata: { itemType: "string", originalLabel: "Applicant Ids", collection: "multi-select-array" },
+      metadata: { itemType: "string", originalLabel: "Which applicants", collection: "multi-select-array" },
     };
     const actions = question.metadata?.presentation?.actions || question.metadata?.originalPresentation?.actions;
     const presentation = {

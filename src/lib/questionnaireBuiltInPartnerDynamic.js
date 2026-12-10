@@ -1,0 +1,96 @@
+/* Partner Visa (820/801/309/100): dynamic-renderer parity rules and certified routes.
+ *
+ * Data only - the mechanism lives in questionnaireDynamicParity.js.
+ * Same pattern as questionnaireBuiltInTemporaryWorkDynamic.js and
+ * questionnaireBuiltInProtectionDynamic.js.
+ *
+ * Travel History is the first Partner page rebuilt for the dynamic renderer. Each record can cover
+ * one or several applicants (the old page was main applicant only), as on 482/186. The saved
+ * answer keys (has_travel_history, travel_history) are unchanged so existing answers keep loading.
+ *
+ * Before this is merged to the live admin portal the Client Portal parity suite must pass for the
+ * route: plylegal-client-portal/e2e/questionnaire-dynamic-parity.spec.js
+ */
+
+const PA = "/intake/partner";
+export const PARTNER_TRAVEL_HISTORY_ROUTE = `${PA}/all-applicants/travel-history`;
+
+const clone = (value) => JSON.parse(JSON.stringify(value));
+
+const HAS_TRAVEL_LABEL = "Has the main applicant travelled to any country in the last 10 years (since turning 16), or spent more than 3 consecutive months outside of their usual country of passport in the last 5 years?";
+
+const TRAVEL_COLUMNS = [
+  { key: "applicant_ids", label: "Applicant(s)", format: "applicantNames" },
+  { key: "country", label: "Country" },
+  { key: "date_arrived", label: "Arrival Date", format: "groupedDate" },
+  { key: "departure", label: "Departure Date", format: "groupedDate" },
+  { key: "reason_for_visit", label: "Reason for Travel" },
+  { key: "legal_status", label: "Legal Status" },
+];
+
+// Wording the old page built in code, which the extractor could not capture.
+const FIELD_LABELS = {
+  is_current_location: "Is this applicant's current location?",
+  departure: "Departure Date",
+};
+
+function cleanField(field) {
+  const label = FIELD_LABELS[field.answerKey] || field.label;
+  const metadata = { ...(field.metadata || {}), originalLabel: label };
+  if (metadata.fieldGroup) metadata.fieldGroup = { ...metadata.fieldGroup, label };
+  return { ...field, label, metadata };
+}
+
+/** Adds the applicant picker and corrects wording the old page built in code. */
+export function enrichPartnerTravelHistoryPage(page) {
+  if (page.route !== PARTNER_TRAVEL_HISTORY_ROUTE) return page;
+  const next = clone(page);
+  next.questions = next.questions.map((question) => {
+    if (question.answerKey === "has_travel_history") {
+      return { ...question, label: HAS_TRAVEL_LABEL, metadata: { ...question.metadata, originalLabel: HAS_TRAVEL_LABEL } };
+    }
+    if (question.answerKey !== "travel_history") return question;
+    const existing = (question.metadata?.fields || []).filter((field) => field.answerKey !== "applicant_ids");
+    const picker = {
+      id: `${question.id}-applicant_ids`,
+      answerKey: "applicant_ids",
+      label: "Which applicants",
+      type: "select",
+      required: true,
+      optionsSource: "applicantIds",
+      metadata: { itemType: "string", originalLabel: "Which applicants", collection: "multi-select-array" },
+    };
+    const actions = question.metadata?.presentation?.actions || question.metadata?.originalPresentation?.actions;
+    const presentation = {
+      addLabel: "Add",
+      emptyMessage: "No travel records added yet",
+      addDialogTitle: "Add Travel Record",
+      editDialogTitle: "Edit Travel Record",
+      columns: clone(TRAVEL_COLUMNS),
+      ...(actions ? { actions: clone(actions) } : {}),
+    };
+    return {
+      ...question,
+      label: "Travel records",
+      metadata: {
+        ...question.metadata,
+        originalLabel: "Travel records",
+        collection: "array",
+        fields: [picker, ...existing.map(cleanField)],
+        originalPresentation: clone(presentation),
+        presentation: clone(presentation),
+      },
+    };
+  });
+  return next;
+}
+
+export const PARTNER_PARITY_RULES = {
+  [PARTNER_TRAVEL_HISTORY_ROUTE]: {
+    // The old page stored day as "01" and the month by name ("January").
+    dateFormats: { "*": { day: "padded", month: "name" } },
+  },
+};
+
+/** Routes whose dynamic rendering passed the Client Portal parity suite. */
+export const PARTNER_CERTIFIED_ROUTES = [PARTNER_TRAVEL_HISTORY_ROUTE];
