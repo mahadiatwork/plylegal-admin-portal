@@ -3054,6 +3054,7 @@ export default function AdminQuestionnaireBuilder({
   const [openInsertMenuKey, setOpenInsertMenuKey] = useState("");
   const [definitionSearch, setDefinitionSearch] = useState("");
   const [libraryView, setLibraryView] = useState("grid");
+  const [activeVisaTab, setActiveVisaTab] = useState("all");
   const [adminView, setAdminView] = useState(() =>
     embeddedInMatter && initialView !== "list" ? "editor" : "library"
   );
@@ -3191,6 +3192,23 @@ export default function AdminQuestionnaireBuilder({
       return matchesSearch;
     });
   }, [adminLibraryEntries, definitionSearch]);
+  const visaTabs = useMemo(() => {
+    const groups = new Map();
+    filteredAdminLibraryEntries.forEach((entry) => {
+      const label = visaTypeLabel(entry.definition);
+      groups.set(label, (groups.get(label) || 0) + 1);
+    });
+    return [...groups.entries()]
+      .sort(([left], [right]) => left.localeCompare(right))
+      .map(([label, count]) => ({ key: label, label, count }));
+  }, [filteredAdminLibraryEntries]);
+  const selectedVisaTab = visaTabs.some((tab) => tab.key === activeVisaTab) ? activeVisaTab : "all";
+  const visibleLibraryEntries = useMemo(
+    () => (selectedVisaTab === "all"
+      ? filteredAdminLibraryEntries
+      : filteredAdminLibraryEntries.filter((entry) => visaTypeLabel(entry.definition) === selectedVisaTab)),
+    [filteredAdminLibraryEntries, selectedVisaTab]
+  );
   const createSourceEntries = useMemo(() => {
     return definitions
       .map((item) => ({
@@ -5445,7 +5463,7 @@ export default function AdminQuestionnaireBuilder({
             </div>
           </div>
           <div className="flex flex-wrap items-center justify-between gap-3 text-xs text-[#71857d] lg:justify-end">
-            <span aria-live="polite">{filteredAdminLibraryEntries.length} questionnaire{filteredAdminLibraryEntries.length === 1 ? "" : "s"}</span>
+            <span aria-live="polite">{visibleLibraryEntries.length} questionnaire{visibleLibraryEntries.length === 1 ? "" : "s"}</span>
             <div role="group" aria-label="Questionnaire view" className="inline-flex rounded-lg border border-[#d7e4de] bg-white p-1">
               {[["grid", "Grid", LayoutGrid], ["list", "List", List]].map(([view, label, Icon]) => (
                 <Button
@@ -5476,17 +5494,39 @@ export default function AdminQuestionnaireBuilder({
           </div>
         </div>
 
+        {!isLoading && visaTabs.length > 1 ? (
+          <div role="tablist" aria-label="Visa type" className="-mt-2 flex flex-wrap gap-2 border-b border-[#dbe7e1] pb-3">
+            {[{ key: "all", label: "All", count: filteredAdminLibraryEntries.length }, ...visaTabs].map((tab) => {
+              const selected = selectedVisaTab === tab.key;
+              return (
+                <button
+                  key={tab.key}
+                  type="button"
+                  role="tab"
+                  aria-selected={selected}
+                  data-testid="visa-type-tab"
+                  onClick={() => { setActiveVisaTab(tab.key); setOpenRowMenuKey(""); }}
+                  className={`inline-flex items-center gap-2 rounded-lg border px-3 py-1.5 text-sm font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#4F726B] ${selected ? "border-[#4F726B] bg-[#4F726B] text-white" : "border-[#d7e4de] bg-white text-[#38564b] hover:bg-[#e8f4ee]"}`}
+                >
+                  {tab.label}
+                  <span className={`rounded-full px-1.5 text-xs ${selected ? "bg-white/20 text-white" : "bg-[#e8f4ee] text-[#4F726B]"}`}>{tab.count}</span>
+                </button>
+              );
+            })}
+          </div>
+        ) : null}
+
         {isLoading ? (
           <div className="flex min-h-64 items-center justify-center rounded-2xl border border-[#dbe7e1] bg-white text-sm text-[#647a72]">
             <Loader2 className="mr-3 h-5 w-5 animate-spin text-[#4F726B]" />
             Loading questionnaires…
           </div>
-        ) : filteredAdminLibraryEntries.length ? (
+        ) : visibleLibraryEntries.length ? (
           <section
             aria-label="Questionnaires"
             className={libraryView === "grid" ? "grid auto-rows-fr gap-3 md:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4" : "space-y-3"}
           >
-            {filteredAdminLibraryEntries.map((entry) => {
+            {visibleLibraryEntries.map((entry) => {
               const item = entry.definition;
               const title = item.title || item.id;
               const counts = definitionCounts(item);
