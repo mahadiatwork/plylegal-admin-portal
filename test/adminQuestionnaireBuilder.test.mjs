@@ -183,15 +183,18 @@ const { default: AdminQuestionnaireBuilder } = await loadComponent(
   "src/components/admin/AdminQuestionnaireBuilder.jsx",
 );
 
-function* walk(node) {
+function* walk(node, { includeCollapsed = true } = {}) {
   if (Array.isArray(node)) {
-    for (const child of node) yield* walk(child);
+    for (const child of node) yield* walk(child, { includeCollapsed });
   } else if (React.isValidElement(node)) {
     yield node;
     if (typeof node.type === "function") {
-      yield* walk(node.type(node.props));
+      yield* walk(node.type(node.props), { includeCollapsed });
+    } else if (!includeCollapsed && node.type === "details" && !node.props.open) {
+      // A closed native disclosure renders only its summary, even though its rows exist in JSX.
+      yield* walk(React.Children.toArray(node.props.children).find((child) => child.type === "summary"), { includeCollapsed });
     } else {
-      yield* walk(node.props.children);
+      yield* walk(node.props.children, { includeCollapsed });
     }
   }
 }
@@ -251,6 +254,13 @@ function createHarness(Component, props = {}) {
 function rowActionToggles(harness) {
   return harness.nodes().filter((node) =>
     node.type === "button" && String(node.props["aria-label"] || "").startsWith("Actions for "));
+}
+
+function visibleQuestionnaireButton(harness, title) {
+  const button = [...walk(harness.tree, { includeCollapsed: false })].find((node) =>
+    node.type === "button" && node.props["aria-label"] === `Open questionnaire ${title}`);
+  assert.ok(button, `${title} must be visible without expanding a closed questionnaire list`);
+  return button;
 }
 
 /** Open a library row's "⋯" menu and choose an action (first row by default). */
@@ -809,7 +819,10 @@ test("a saved copy can be copied again, survives reload and can replace the acti
     assert.ok(saved, "the new questionnaire must already exist on the server");
     await builder.button("All questionnaires").props.onClick();
     builder.render();
-    assert.ok(builder.control(`Actions for ${title}`), "the saved copy must appear in the library");
+    visibleQuestionnaireButton(builder, title);
+    await builder.button("Refresh").props.onClick();
+    builder.render();
+    visibleQuestionnaireButton(builder, title);
     return saved;
   }
 
@@ -824,7 +837,15 @@ test("a saved copy can be copied again, survives reload and can replace the acti
   const reloaded = createHarness(AdminQuestionnaireBuilder, { embeddedInMatter: false });
   reloaded.render();
   await flushEffects(reloaded);
-  assert.ok(reloaded.control("Actions for First copy"));
+  assert.equal(reloaded.control("Grid view").props["aria-pressed"], true);
+  visibleQuestionnaireButton(reloaded, "Second copy");
+  await visibleQuestionnaireButton(reloaded, "First copy").props.onClick();
+  reloaded.render();
+  assert.equal(text(reloaded.find((node) => node.type === "h1")), "First copy");
+  assert.equal(reloaded.button("Save changes").props.disabled, true);
+  await reloaded.button("All questionnaires").props.onClick();
+  reloaded.render();
+  visibleQuestionnaireButton(reloaded, "Second copy");
   reloaded.control("Actions for Second copy").props.onClick();
   reloaded.render();
   await reloaded.button("Make active").props.onClick();
@@ -1386,21 +1407,64 @@ test("the questionnaire library opens from the complete list payload without a d
   );
 });
 
-test("the visa grid groups questionnaires and opens the current layout with save actions at the bottom", async (t) => {
-  const backup = { ...richDefinition(), id: "backup-482", title: "Older 482", status: "archived" };
-  const employerNomination = { ...richDefinition(), id: "live-186", title: "Employer Nomination Visa (186)", visaContexts: ["186"] };
+test("the library shows every questionnaire in grid and list views, active first, then drafts and inactive", async (t) => {
+  const live = { ...richDefinition(), updatedAt: "2026-12-01T00:00:00Z" };
+  const backup = { ...live, id: "backup-482", title: "Older 482", status: "archived", updatedAt: "2026-12-10T00:00:00Z" };
+  const employerNomination = { ...live, id: "live-186", title: "Employer Nomination Visa (186)", visaContexts: ["186"], updatedAt: "2026-12-02T00:00:00Z" };
+  const olderDraft = { ...live, id: "draft-482-old", title: "A saved 482 copy", status: "draft" };
+  const newerDraft = { ...live, id: "draft-482-new", title: "Z revised 482 copy", status: "draft", updatedAt: "2026-12-09T00:00:00Z" };
   const { harness, replacedUrls } = await mountBuilder(t, {
+    definition: live,
     initialLayout: "proposed",
     initialView: "list",
-    extraDefinitions: [backup, employerNomination],
+    extraDefinitions: [backup, olderDraft, employerNomination, newerDraft],
   });
 
-  const cards = harness.nodes().filter((node) => node.props?.["data-testid"] === "visa-type-card");
-  assert.equal(cards.length, 2, "one card is shown for each visa audience in the list");
-  const skillsCard = cards.find((card) => text(card).includes("Skills in Demand (Subclass 482)"));
-  assert.ok(text(skillsCard).includes("Other questionnaires (1)"), "older versions remain accessible within their visa card");
+  const items = () => harness.nodes().filter((node) => node.props?.["data-questionnaire-id"]);
+  const listedIds = () => items().map((node) => node.props["data-questionnaire-id"]);
+  const expectedIds = [employerNomination.id, live.id, newerDraft.id, olderDraft.id, backup.id];
+  assert.equal(harness.control("Grid view").props["aria-pressed"], true, "grid is the initial view");
+  assert.equal(harness.control("List view").props["aria-pressed"], false);
+  assert.deepEqual(listedIds(), expectedIds);
+  assert.ok(items().every((node) => node.props["data-testid"] === "questionnaire-card"));
+  assert.ok(text(harness.tree).includes("5 questionnaires"));
+  assert.equal(harness.nodes().some((node) => node.type === "details"), false, "no questionnaire is behind a disclosure");
+  for (const item of [live, backup, employerNomination, olderDraft, newerDraft]) visibleQuestionnaireButton(harness, item.title);
 
-  await harness.control("Open visa type Skills in Demand (Subclass 482)").props.onClick();
+  harness.control("List view").props.onClick();
+  harness.render();
+  assert.equal(harness.control("List view").props["aria-pressed"], true);
+  assert.ok(items().every((node) => node.props["data-testid"] === "questionnaire-row"));
+  assert.deepEqual(listedIds(), expectedIds);
+  harness.control("Search questionnaires").props.onChange({ target: { value: "482" } });
+  harness.render();
+  assert.deepEqual(listedIds(), expectedIds.slice(1));
+  harness.control("Grid view").props.onClick();
+  harness.render();
+  assert.equal(harness.control("Search questionnaires").props.value, "482", "switching views keeps the search");
+  assert.deepEqual(listedIds(), expectedIds.slice(1));
+  harness.control("Search questionnaires").props.onChange({ target: { value: "no questionnaire matches" } });
+  harness.render();
+  assert.ok(text(harness.tree).includes("No matching questionnaires"));
+  assert.equal(items().length, 0);
+  harness.control("Search questionnaires").props.onChange({ target: { value: "" } });
+  harness.render();
+  harness.control("List view").props.onClick();
+  harness.render();
+  await harness.button("Refresh").props.onClick();
+  harness.render();
+  assert.equal(harness.control("List view").props["aria-pressed"], true, "refresh preserves the chosen view");
+  assert.deepEqual(listedIds(), expectedIds);
+
+  harness.control(`Actions for ${newerDraft.title}`).props.onClick();
+  harness.render();
+  assert.ok(harness.button("Make active"), "draft actions are available in list view");
+  harness.control("Grid view").props.onClick();
+  harness.render();
+  assert.equal(harness.nodes().some((node) => node.props?.role === "menu"), false, "switching views closes the action menu");
+  harness.control("List view").props.onClick();
+  harness.render();
+  await visibleQuestionnaireButton(harness, live.title).props.onClick();
   harness.render();
   assert.equal(replacedUrls.at(-1), "/matter/app-123/questionnaire-builder?layout=proposed");
   assert.equal(harness.button("Current layout").props["aria-pressed"], true);
@@ -1416,6 +1480,18 @@ test("the visa grid groups questionnaires and opens the current layout with save
     assert.ok([...walk(footer)].some((node) => node.type === "button" && text(node) === "Save changes"), `${layout} keeps save in the bottom action bar`);
     assert.ok([...walk(footer)].some((node) => node.type === "button" && text(node) === "Cancel changes"));
   }
+  await harness.button("Visa questionnaires").props.onClick();
+  harness.render();
+  assert.equal(harness.control("List view").props["aria-pressed"], true, "returning from the editor preserves the chosen view");
+  assert.deepEqual(listedIds(), expectedIds);
+});
+
+test("the library retains every saved questionnaire even when active records share an audience", async (t) => {
+  const olderActive = { ...richDefinition(), id: "older-active", title: "Earlier active questionnaire", updatedAt: "2026-12-01T00:00:00Z" };
+  const newerActive = { ...richDefinition(), id: "newer-active", title: "Later active questionnaire", updatedAt: "2026-12-02T00:00:00Z" };
+  const { harness } = await mountBuilder(t, { definition: olderActive, extraDefinitions: [newerActive], embeddedInMatter: false });
+  for (const item of [olderActive, newerActive]) visibleQuestionnaireButton(harness, item.title);
+  assert.deepEqual(harness.nodes().filter((node) => node.props?.["data-questionnaire-id"]).map((node) => node.props["data-questionnaire-id"]), [newerActive.id, olderActive.id]);
 });
 
 test("the current questionnaire layout can be switched to the old layout", async (t) => {
@@ -1462,7 +1538,7 @@ test("the matter builder switches between its visa grid and both layouts", async
 
   assert.equal(replacedUrls.at(-1), "/matter/app-123/questionnaire-builder?layout=proposed&view=list");
   assert.ok(rowActionToggles(harness).length, "Expected the questionnaire list with row actions");
-  assert.ok(harness.find((node) => node.props?.["aria-label"] === "Visa types"));
+  assert.ok(harness.find((node) => node.type === "section" && node.props?.["aria-label"] === "Questionnaires"));
   assert.equal(harness.maybeControl("embedded-questionnaire-page-group"), undefined);
 
   await chooseRowAction(harness, /^(Edit|Use template)$/);
@@ -1485,7 +1561,7 @@ test("the matter builder switches between its visa grid and both layouts", async
 test("a matter questionnaire list link opens the list directly", async (t) => {
   const { harness } = await mountBuilder(t, { initialLayout: "proposed", initialView: "list" });
   assert.ok(rowActionToggles(harness).length, "Expected the questionnaire list with row actions");
-  assert.ok(harness.find((node) => node.props?.["aria-label"] === "Visa types"));
+  assert.ok(harness.find((node) => node.type === "section" && node.props?.["aria-label"] === "Questionnaires"));
 });
 
 test("creating a questionnaire from the matter list returns to the selected editor layout", async (t) => {
