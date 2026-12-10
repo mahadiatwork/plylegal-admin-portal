@@ -14,6 +14,8 @@ import * as questionnaireContentItems from "../src/lib/questionnaireContentItems
 import * as questionnaireDrafts from "../src/lib/questionnaireDrafts.js";
 import * as questionnaireCrmContract from "../src/lib/questionnaireCrmContract.js";
 import * as questionnairePageGroups from "../src/lib/questionnairePageGroups.js";
+import * as questionnaireSectionCopy from "../src/lib/questionnaireSectionCopy.js";
+import * as questionnairePreviewAdmin from "../src/lib/questionnairePreviewAdmin.js";
 import { getQuestionnaireWorkflowPages } from "../src/lib/questionnaireWorkflowPages.js";
 import { getBuiltInQuestionnaireDefinition } from "../src/lib/questionnaireBuiltIns.js";
 
@@ -172,6 +174,11 @@ async function loadComponent(relativePath) {
     if (specifier === "@/lib/crmFieldCatalog") return crmFieldCatalog;
     if (specifier === "@/lib/questionnaireCrmContract") return questionnaireCrmContract;
     if (specifier === "@/lib/questionnairePageGroups") return questionnairePageGroups;
+    if (specifier === "@/lib/questionnaireSectionCopy") return questionnaireSectionCopy;
+    if (specifier === "@/lib/questionnairePreviewAdmin") return questionnairePreviewAdmin;
+    if (specifier === "@/components/admin/QuestionnaireClientPreview") {
+      return { QuestionnaireClientPreview: "questionnaire-client-preview" };
+    }
     return require(specifier);
   };
   componentModule._compile(code, filename);
@@ -552,6 +559,31 @@ const questionnaireRoutes = [
     title: "Health details",
   },
 ];
+
+test("Client preview opens with the current unsaved definition and selected applicant", async (t) => {
+  const { harness, calls } = await mountBuilder(t, { initialLayout: "proposed" });
+  const preview = () => harness.find((node) => node.type === "questionnaire-client-preview");
+  harness.find((node) => node.props["data-testid"] === "toggle-client-preview").props.onClick();
+  harness.render();
+  assert.equal(preview().props.previewPersonId, questionnairePreviewAdmin.PREVIEW_PERSON_IDS["main-applicant"]);
+  assert.equal(preview().props.activePage.id, preview().props.definition.pages[0].id);
+
+  const question = preview().props.activePage.questions.find((item) => item.id === "eligibility-internal-id");
+  harness.control(`Edit ${question.label}`).props.onClick();
+  harness.render();
+  harness.control(`inline-label-${question.id}`).props.onChange({ target: { value: "Unsaved preview wording" } });
+  harness.render();
+  assert.equal(preview().props.activePage.questions.find((item) => item.id === question.id).label, "Unsaved preview wording");
+  assert.equal(preview().props.definition.pages[0].questions.find((item) => item.id === question.id).label, "Unsaved preview wording");
+  assert.equal(calls.some(({ options }) => ["POST", "PUT", "PATCH"].includes(options.method)), false);
+
+  preview().props.onPreviewPersonChange(questionnairePreviewAdmin.PREVIEW_PERSON_IDS.children[1]);
+  harness.render();
+  assert.equal(preview().props.previewPersonId, "preview-child-2");
+  preview().props.onClose();
+  harness.render();
+  assert.equal(harness.nodes().some((node) => node.type === "questionnaire-client-preview"), false);
+});
 
 test("embedded live builder exposes editing controls without machine keys", async (t) => {
   const { harness } = await mountBuilder(t, { routes: questionnaireRoutes });
@@ -2735,6 +2767,88 @@ test("the structure panel includes or excludes groups, keeping their sections", 
   await harness.control("Include Spouse / Partner").props.onChange({ target: { checked: true } });
   harness.render();
   assert.equal(harness.nodes().filter((node) => node.props?.["data-testid"] === "sidebar-group").length, 2);
+});
+
+test("a Main Applicant section can be copied to dependent groups from the sidebar", async (t) => {
+  const definition = blankDraft({ navigation: { mode: "definition", groups: ["main-applicant", "spouse-partner", "children"] } });
+  const { harness, calls } = await mountBuilder(t, { embeddedInMatter: false, definition, confirm: () => true });
+  await chooseRowAction(harness, /^(Edit|Use template)$/);
+  harness.render();
+
+  const copyButton = () => harness.nodes().find(
+    (node) => node.props?.["data-testid"] === "sidebar-copy-section"
+      && node.props["aria-label"] === "Copy Employer background to dependents",
+  );
+  assert.ok(copyButton(), "an eligible Main Applicant section offers Copy section to dependents");
+  assert.equal(
+    harness.nodes().filter((node) => node.props?.["data-testid"] === "sidebar-copy-section").length,
+    2,
+    "only the two dynamic Main Applicant sections are copyable",
+  );
+  copyButton().props.onClick({ stopPropagation() {} });
+  harness.render();
+
+  const dialog = () => harness.nodes().find(
+    (node) => typeof node.type === "function" && node.type.name === "CopySectionToDependentsDialog",
+  );
+  assert.ok(dialog(), "the copy dialog opens");
+  assert.equal(dialog().props.sourceTitle, "Employer background");
+  assert.deepEqual(dialog().props.targets.map((target) => target.groupKey), ["spouse-partner", "children"]);
+  assert.ok(dialog().props.targets.every((target) => target.existing === null));
+
+  await dialog().props.onCopy({ targetGroupKeys: ["spouse-partner", "children"], replacePageIds: [] });
+  harness.render();
+
+  const noticeText = harness.nodes()
+    .filter((node) => typeof node.props?.className === "string" && node.props.className.includes("text-emerald-700"))
+    .map((node) => text(node))
+    .join(" ");
+  assert.match(noticeText, /Copied the section to Spouse \/ Partner › Employer background, Children › Employer background/);
+
+  // The copies are in the draft immediately and editable; only Save changes persists them.
+  await harness.button("Save changes").props.onClick();
+  const saved = JSON.parse(calls.find(({ options }) => options.method === "PUT").options.body);
+  const spouse = saved.pages.find((page) => page.metadata?.profileRole === "spouse" && page.title === "Employer background");
+  const child = saved.pages.find((page) => page.metadata?.profileRole === "child" && page.title === "Employer background");
+  assert.ok(spouse && child, "a copy is created in each selected dependent group");
+  assert.match(spouse.route, /^\/intake\/temporary-work\/spouse-partner\/employer-background/);
+  assert.match(child.route, /^\/intake\/temporary-work\/children\/child-profile\/employer-background/);
+  assert.equal(spouse.metadata.renderer, "dynamic");
+  assert.equal(spouse.metadata.customSection, true);
+  assert.deepEqual(spouse.questions.map((question) => question.label), ["First", "Second", "Third"]);
+  assert.equal(saved.pages.find((page) => page.id === "custom-main-applicant-employer-background").questions[0].answerKey, "first_q", "the source section is unchanged");
+});
+
+test("copying to a dependent group that already has a section calls out the replacement", async (t) => {
+  const definition = blankDraft({ navigation: { mode: "definition", groups: ["main-applicant", "spouse-partner"] } });
+  definition.pages.push({
+    id: "custom-spouse-partner-employer-background",
+    title: "Employer background",
+    route: "/intake/temporary-work/spouse-partner/employer-background",
+    sectionKey: "custom_employer_background",
+    completionKey: "temporary-work/spouse-partner/employer-background",
+    scope: "profile",
+    order: 30,
+    introBlocks: [],
+    metadata: { renderer: "dynamic", customSection: true, profileRole: "spouse", copiedFrom: { pageId: "custom-main-applicant-employer-background", title: "Employer background", groupKey: "main-applicant" } },
+    questions: [{ id: "spouse-old_q", answerKey: "spouse_old_q", label: "Old spouse question", type: "text", required: false }],
+  });
+  const { harness } = await mountBuilder(t, { embeddedInMatter: false, definition, confirm: () => true });
+  await chooseRowAction(harness, /^(Edit|Use template)$/);
+  harness.render();
+
+  harness.nodes().find(
+    (node) => node.props?.["data-testid"] === "sidebar-copy-section"
+      && node.props["aria-label"] === "Copy Employer background to dependents",
+  ).props.onClick({ stopPropagation() {} });
+  harness.render();
+
+  const dialog = () => harness.nodes().find(
+    (node) => typeof node.type === "function" && node.type.name === "CopySectionToDependentsDialog",
+  );
+  assert.deepEqual(dialog().props.targets.map((target) => target.groupKey), ["spouse-partner"]);
+  assert.equal(dialog().props.targets[0].existing.replaceable, true);
+  assert.equal(dialog().props.targets[0].existing.title, "Employer background");
 });
 
 test("sidebar sections reorder by drag and drop or by the move buttons, and the order is saved", async (t) => {

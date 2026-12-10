@@ -192,3 +192,52 @@ data model, the client/admin files involved and the end-to-end proof. In short:
   move-earlier / move-later buttons as the keyboard fallback. The order is stored in the definition
   (`navigation.groups`, `page.order`, array order).
 - `completeAdminQuestionnairePages` no longer pads these definitions with the built-in fallback pages.
+
+## Client preview (builder)
+
+**Client preview** in the builder header embeds the real Client Portal in an iframe. It is not an
+imitation: the client renders the same layout, sidebar (`DefinitionNavigation`), dynamic renderer,
+legacy pages (with `QuestionnaireCopyProvider` wording/removal), validation, repeaters, progress and
+Previous/Continue. It shows the builder's **in-memory** definition, so saving or making the
+questionnaire active is not required.
+
+- The preview sends the current definition over `postMessage` after verifying the message origin
+  and sender window. Messages carry the definition, navigation, reset, location and invalid
+  state; definitions and credentials are never placed in URLs.
+- The iframe starts at `/preview/bootstrap?token=…`. The admin API
+  `POST /api/questionnaire-definitions/preview-session` requires a signed-in **super admin**
+  (`canAccessQuestionnaireBuilder`) and mints a 15-minute token signed with
+  `PREVIEW_TOKEN_SECRET`. The client verifies it in `/api/preview/session` before activating.
+- Sample applicants (main, spouse, two children where the groups are included, and one Other
+  Family member) are fictional. The **Preview as** selector and the selected builder section
+  choose the applicant; child template routes expand per child. Preview answers are kept per
+  person and **Reset preview answers** reseeds them.
+- Compatible builder edits preserve unsaved form answers and open popup fields; newly added
+  fields receive their defaults. Reset still clears the sample answers. Reopening the preview
+  verifies a fresh session and discards the previous visa context, definition and answers.
+- Isolation is enforced at the store/service boundary, not by hiding buttons:
+  `lib/adapters/effective.js` routes every adapter call to an in-memory preview adapter while the
+  runtime is active; `draftStore`/`applicationsStore`/`appDataStore` and the CRM helpers return
+  “skipped”; a fetch guard blocks CRM, upload, dependant and remote-definition calls. Submission
+  updates only the synthetic preview application.
+- Invalid edits never replace the last valid preview: the admin validates before sending and the
+  panel shows “Awaiting a valid update”; the client also rejects malformed definitions/messages.
+  Both portals check options, follow-ups and nested repeater fields with matching validators.
+- Preview never falls back to the published definition (or a published legacy page) for a route
+  the builder did not send. Code-owned workflow pages (start, Included Applicants, Other Family
+  index, submit) keep their real UI.
+
+Environment (both apps):
+
+| Variable | App | Purpose |
+| --- | --- | --- |
+| `PREVIEW_TOKEN_SECRET` | admin + client | Shared secret that signs/verifies preview sessions (also used by WorkDrive document previews in the client). Development falls back to a local-only default; production must set it. |
+| `NEXT_PUBLIC_CLIENT_PORTAL_URL` | admin | Client Portal origin, e.g. `http://localhost:5000`. |
+
+Code: admin `lib/questionnairePreviewAdmin.js`, `lib/questionnairePreviewToken.server.js`,
+`components/admin/QuestionnaireClientPreview.jsx`; client `lib/questionnairePreview/*`,
+`components/questionnaire/PreviewSessionProvider.jsx`, `app/preview/bootstrap`, `app/api/preview/session`.
+Tests: admin `src/lib/questionnairePreviewAdmin.test.mjs`; client
+`src/lib/questionnairePreview/__tests__/preview.node.test.js` and
+`e2e/questionnaire-client-preview.spec.js` (local mode; set `PLAYWRIGHT_SERVER_COMMAND` when `pnpm`
+is unavailable, e.g. `PLAYWRIGHT_SERVER_COMMAND="npx next dev --webpack -p 5000"`).

@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { ArrowDown, ArrowUp, GripVertical, Plus } from "lucide-react";
+import { ArrowDown, ArrowUp, Copy, GripVertical, Plus } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { NAVIGATION_GROUPS, SELECTABLE_GROUP_KEYS } from "@/lib/questionnaireNavigationModel";
@@ -252,6 +252,128 @@ export function NewSectionDialog({ open, groups, initialGroup, builtInOptions = 
 }
 
 export { SELECTABLE_GROUP_KEYS };
+
+/**
+ * "Copy section to dependents": copy one Main Applicant section's configuration to the
+ * dependent groups this questionnaire includes. An existing replaceable section is called out
+ * and must be confirmed; a built-in legacy section cannot be replaced.
+ */
+export function CopySectionToDependentsDialog({
+  open,
+  sourceTitle,
+  targets = [],
+  definitionDriven = true,
+  error = "",
+  disabled = false,
+  onCopy,
+  onCancel,
+}) {
+  const available = targets.filter((target) => !target.existing || target.existing.replaceable);
+  const [selected, setSelected] = useState(() => available.map((target) => target.groupKey));
+  const [replaceConfirmed, setReplaceConfirmed] = useState(false);
+  if (!open) return null;
+
+  const selectedTargets = targets.filter((target) => selected.includes(target.groupKey));
+  const replacements = selectedTargets.filter((target) => target.existing);
+  const canCopy = selectedTargets.length > 0 && (replacements.length === 0 || replaceConfirmed) && !disabled;
+
+  const toggle = (groupKey, checked) => {
+    setSelected((current) => (checked ? [...new Set([...current, groupKey])] : current.filter((key) => key !== groupKey)));
+    setReplaceConfirmed(false);
+  };
+
+  const submit = () => {
+    if (!canCopy) return;
+    onCopy({
+      targetGroupKeys: selectedTargets.map((target) => target.groupKey),
+      replacePageIds: replacements.map((target) => target.existing.id),
+    });
+  };
+
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4" data-testid="copy-section-dialog">
+      <section role="dialog" aria-modal="true" aria-labelledby="copy-section-heading" className="w-full max-w-lg rounded-2xl bg-white p-6 shadow-xl">
+        <h2 id="copy-section-heading" className="text-lg font-semibold text-[#17372e]">Copy section to dependents</h2>
+        <p className="mt-2 rounded-lg border border-[#dce6e1] bg-[#f8fbf9] px-3 py-2 text-sm text-[#24453b]">
+          <span className="text-[#71857d]">Source:</span> Main Applicant › {sourceTitle}
+        </p>
+        <p className="mt-2 text-sm text-[#71857d]">
+          Copies this section with its questions, options, conditions, repeating lists and presentation settings.
+          Each dependent gets an independent copy; later edits to the Main Applicant section do not change them.
+        </p>
+
+        {!definitionDriven ? (
+          <p className="mt-4 rounded-lg border border-[#d6e4dd] bg-[#f4f8f6] px-3 py-2 text-xs leading-5 text-[#38564b]">
+            This questionnaire will start controlling its own structure. Its existing groups and sections are kept, in a sidebar built from this questionnaire.
+          </p>
+        ) : null}
+
+        <fieldset className="mt-5 space-y-2">
+          <legend className="text-sm font-medium text-[#24453b]">Dependent groups</legend>
+          {targets.length ? targets.map((target) => {
+            const blocked = Boolean(target.existing && !target.existing.replaceable);
+            const checked = selected.includes(target.groupKey);
+            return (
+              <label
+                key={target.groupKey}
+                data-testid={`copy-target-${target.groupKey}`}
+                className={`flex items-start gap-3 rounded-lg border px-3 py-2.5 text-sm ${blocked ? "border-[#e5e7eb] bg-[#f8fafc] text-[#94a3b8]" : "border-[#dce6e1] bg-white text-[#24453b]"}`}
+              >
+                <input
+                  type="checkbox"
+                  className="mt-0.5 h-4 w-4 accent-[#1f6654]"
+                  checked={checked}
+                  disabled={blocked || disabled}
+                  aria-label={`Copy to ${target.label}`}
+                  onChange={(event) => toggle(target.groupKey, event.target.checked)}
+                />
+                <span className="min-w-0 flex-1">
+                  <span className="block font-medium">{target.label}</span>
+                  <span className="mt-0.5 block text-xs text-[#7a8e86]">Answers are stored for {target.people}.</span>
+                  {target.existing ? (
+                    <span className={`mt-1 block text-xs ${target.existing.replaceable ? "text-amber-700" : "text-[#94a3b8]"}`}>
+                      {target.existing.replaceable
+                        ? `Already has “${target.existing.title}”. Its configuration will be replaced; saved answers are kept.`
+                        : `Already has the built-in “${target.existing.title}”. Built-in sections keep their original answer structure until parity is certified, so it cannot be replaced.`}
+                    </span>
+                  ) : null}
+                </span>
+              </label>
+            );
+          }) : (
+            <p className="rounded-lg border border-dashed border-[#cbdad3] bg-[#fbfcfb] px-3 py-2 text-sm text-[#60786f]">
+              This questionnaire does not include any dependent applicant groups.
+            </p>
+          )}
+        </fieldset>
+
+        {replacements.length ? (
+          <label className="mt-4 flex items-start gap-3 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2.5 text-sm text-amber-900">
+            <input
+              type="checkbox"
+              className="mt-0.5 h-4 w-4 accent-[#b45309]"
+              checked={replaceConfirmed}
+              disabled={disabled}
+              onChange={(event) => setReplaceConfirmed(event.target.checked)}
+            />
+            <span>
+              I understand this replaces the configuration of {replacements.map((target) => `“${target.existing.title}” in ${target.label}`).join(" and ")}. Saved answers stay stored.
+            </span>
+          </label>
+        ) : null}
+
+        {error ? <p role="alert" className="mt-4 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">{error}</p> : null}
+
+        <div className="mt-6 flex justify-end gap-2">
+          <Button type="button" variant="outline" className="border-[#d1ddd7] bg-white text-[#38564b]" onClick={onCancel}>Cancel</Button>
+          <Button type="button" className="bg-[#4F726B] text-white hover:bg-[#3d625a]" disabled={!canCopy} onClick={submit}>
+            <Copy />{replacements.length ? "Replace and copy" : "Copy section"}
+          </Button>
+        </div>
+      </section>
+    </div>
+  );
+}
 
 /**
  * Order of the fields inside a repeater (the popup a client fills in for each row).

@@ -48,6 +48,8 @@ import { ScrollArea } from "@/components/ui/scroll-area";
 import { Textarea } from "@/components/ui/textarea";
 import { useMatterData } from "@/components/matter/MatterDataContext";
 import MatterTabLoadingState from "@/components/matter/MatterTabLoadingState";
+import { QuestionnaireClientPreview } from "@/components/admin/QuestionnaireClientPreview";
+import { PREVIEW_PERSON_IDS } from "@/lib/questionnairePreviewAdmin";
 import { getRegisteredQuestionnaireRoutes } from "@/lib/routes";
 import { temporaryWork482Definition } from "@/lib/questionnaireStarterTemplates";
 import { questionnaireBuiltInTemplates } from "@/lib/questionnaireBuiltIns";
@@ -116,10 +118,18 @@ import {
   DragHandle,
   FieldOrderList,
   NewSectionDialog,
+  CopySectionToDependentsDialog,
   QuestionnaireStructurePanel,
   ReorderButtons,
   useDragReorder,
 } from "@/components/admin/QuestionnaireStructureControls";
+import {
+  copySectionToDependents,
+  describeSectionCopyResult,
+  getCopiedSectionTitle,
+  getSectionCopyTargets,
+  isCopyableMainApplicantSection,
+} from "@/lib/questionnaireSectionCopy";
 import { useDialogs } from "@/components/ui/confirm-dialog";
 
 const QUESTION_TYPES = [
@@ -3048,8 +3058,12 @@ export default function AdminQuestionnaireBuilder({
     embeddedInMatter && initialView !== "list" ? "editor" : "library"
   );
   const [editorLayout, setEditorLayout] = useState(() => normalizeBuilderLayout(initialLayout));
+  const [previewOpen, setPreviewOpen] = useState(false);
+  const [previewExpanded, setPreviewExpanded] = useState(false);
+  const [previewPersonId, setPreviewPersonId] = useState(PREVIEW_PERSON_IDS["main-applicant"]);
   const [expandedPageGroupKeys, setExpandedPageGroupKeys] = useState([]);
   const [newSectionDialog, setNewSectionDialog] = useState(null);
+  const [copySectionDialog, setCopySectionDialog] = useState(null);
   // Drag and drop (each also has keyboard-accessible move buttons).
   const sectionDrag = useDragReorder((sourceId, targetId) => dropSectionOnSection(sourceId, targetId), "section");
   const groupDrag = useDragReorder((sourceKey, targetKey) => dropStructureGroup(sourceKey, targetKey), "group");
@@ -3865,6 +3879,46 @@ export default function AdminQuestionnaireBuilder({
 
   function enableStructure() {
     setDefinition((current) => enableDefinitionNavigation(current));
+  }
+
+  function openCopySectionDialog(page) {
+    if (!page || !isCopyableMainApplicantSection(page)) return;
+    setCopySectionDialog({ pageId: page.id, error: "" });
+  }
+
+  async function copySectionToDependentsFromDialog({ targetGroupKeys, replacePageIds }) {
+    if (!definition || !copySectionDialog) return;
+    if (!definitionDriven && definition.pages.length) {
+      const confirmed = await confirm({
+        title: "Let this questionnaire control its own structure?",
+        description: "Copied sections are shown to clients when the questionnaire defines its sidebar. The groups and sections you already have are kept, in a sidebar built from this questionnaire instead of the standard Client Portal order.",
+        details: ["Saved client answers are not changed.", "Hand-written Client Portal pages keep working in the groups they belong to."],
+        confirmLabel: "Copy section",
+      });
+      if (!confirmed) return;
+    }
+    try {
+      const { definition: next, copied } = copySectionToDependents(definition, {
+        sourcePageId: copySectionDialog.pageId,
+        targetGroupKeys,
+        replacePageIds,
+        builtInRoutes: registeredRoutes,
+      });
+      setDefinition(next);
+      setCopySectionDialog(null);
+      setError("");
+      setNotice(describeSectionCopyResult(copied));
+      const first = copied[0];
+      if (first) {
+        setActivePageId(first.pageId);
+        setActiveQuestionId("");
+        setQuestionEditorOpen(false);
+        setSectionSettingsOpen(false);
+        setExpandedPageGroupKeys((current) => Array.from(new Set([...current, ...copied.map((item) => item.groupKey)])));
+      }
+    } catch (copyError) {
+      setCopySectionDialog((current) => current && ({ ...current, error: copyError.message || "Could not copy the section." }));
+    }
   }
 
   async function toggleStructureGroup(groupKey, included) {
@@ -5247,6 +5301,23 @@ export default function AdminQuestionnaireBuilder({
     />
   ) : null;
 
+  const copySourcePage = copySectionDialog
+    ? definition?.pages?.find((page) => page.id === copySectionDialog.pageId) || null
+    : null;
+  const copySectionDialogElement = copySectionDialog && copySourcePage ? (
+    <CopySectionToDependentsDialog
+      key={copySourcePage.id}
+      open
+      sourceTitle={getCopiedSectionTitle(copySourcePage)}
+      targets={getSectionCopyTargets(definition, copySourcePage)}
+      definitionDriven={definitionDriven}
+      error={copySectionDialog.error}
+      disabled={isBusy}
+      onCopy={copySectionToDependentsFromDialog}
+      onCancel={() => setCopySectionDialog(null)}
+    />
+  ) : null;
+
   const createQuestionnaireDialog = createDialogOpen ? (
           <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#18352d]/35 p-4 backdrop-blur-[1px]" onMouseDown={(event) => { if (!isLoadingDefinition && event.target === event.currentTarget) setCreateDialogOpen(false); }}>
           <section role="dialog" aria-modal="true" aria-busy={isLoadingDefinition} aria-labelledby="new-questionnaire-title" aria-describedby="new-questionnaire-description" className="max-h-[90vh] w-full max-w-[880px] overflow-y-auto rounded-2xl border border-[#dce6e1] bg-white p-0 text-[#17372e] shadow-2xl">
@@ -5494,6 +5565,7 @@ export default function AdminQuestionnaireBuilder({
         {createQuestionnaireDialog}
         {deleteQuestionDialog}
         {newSectionDialogElement}
+        {copySectionDialogElement}
         {editorLayout === BUILDER_LAYOUTS.PROPOSED ? followUpDialogElement : null}
         <header className="flex flex-col gap-5">
           <div className="flex flex-wrap items-center justify-between gap-3">
@@ -5509,6 +5581,19 @@ export default function AdminQuestionnaireBuilder({
             </Button>
             <div className="flex flex-wrap items-center gap-2">
               <BuilderLayoutToggle value={editorLayout} onChange={changeEditorLayout} />
+              {definition ? (
+                <Button
+                  type="button"
+                  variant="outline"
+                  aria-pressed={previewOpen}
+                  data-testid="toggle-client-preview"
+                  className={`border-[#c7d8d0] bg-white ${previewOpen ? "text-[#17372e] ring-1 ring-[#4F726B]/40" : "text-[#38564b]"}`}
+                  disabled={isBusy}
+                  onClick={() => setPreviewOpen((current) => !current)}
+                >
+                  <Eye />Client preview
+                </Button>
+              ) : null}
               {embeddedInMatter ? <Button type="button" className="bg-[#4F726B] text-white" disabled={isBusy} onClick={openCreateQuestionnaireDialog}><Plus />Add questionnaire</Button> : null}
             </div>
           </div>
@@ -5559,9 +5644,10 @@ export default function AdminQuestionnaireBuilder({
                   </Button>
                 </div>
               ) : null}
-              <div className={editorLayout === BUILDER_LAYOUTS.PROPOSED
+              <div className={previewOpen ? "flex flex-col gap-5 xl:flex-row xl:items-start" : ""}>
+              <div className={`min-w-0 flex-1 ${editorLayout === BUILDER_LAYOUTS.PROPOSED
                 ? "questionnaire-proposed-portal grid overflow-hidden rounded-2xl border border-white/70 bg-[#FAF8F5] text-sm font-normal shadow-[0_4px_24px_rgba(20,40,30,0.05)] lg:grid-cols-[320px_minmax(0,1fr)]"
-                : "grid gap-5 lg:grid-cols-[260px_minmax(0,1fr)]"}>
+                : "grid gap-5 lg:grid-cols-[260px_minmax(0,1fr)]"}`}>
                 {editorLayout === BUILDER_LAYOUTS.PROPOSED ? (
                   <aside className={`${proposedNavigationOpen ? "block" : "hidden"} w-full shrink-0 border-b border-[#EBE7DF]/80 p-5 shadow-sm sm:p-6 lg:block lg:border-b-0 lg:border-r`}>
                     <div>
@@ -5597,25 +5683,41 @@ export default function AdminQuestionnaireBuilder({
                             );
                             const peers = getReorderableSidebarPages(definition, item.page.id, sidebarOrderOptions);
                             const position = peers.findIndex((page) => page.id === item.page.id);
-                            if (position < 0 || peers.length < 2) return button;
+                            const reorderable = position >= 0 && peers.length >= 2;
+                            const copyButton = isCopyableMainApplicantSection(item.page) ? (
+                              <button
+                                type="button"
+                                data-testid="sidebar-copy-section"
+                                aria-label={`Copy ${item.label} to dependents`}
+                                title="Copy section to dependents"
+                                className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded border border-transparent text-[#60786f] hover:border-[#d2dfd8] hover:bg-white focus-visible:border-[#8eb2a3] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#4F726B]/30"
+                                onClick={(event) => { event.stopPropagation(); openCopySectionDialog(item.page); }}
+                              >
+                                <Copy className="h-3.5 w-3.5" />
+                              </button>
+                            ) : null;
+                            if (!reorderable && !copyButton) return button;
                             return (
                               <div
                                 key={item.page.id}
-                                data-testid="sidebar-row"
+                                data-testid={reorderable ? "sidebar-row" : "sidebar-copy-row"}
                                 data-page-id={item.page.id}
-                                {...sectionDrag.bind(item.page.id, { disabled: isBusy })}
+                                {...(reorderable ? sectionDrag.bind(item.page.id, { disabled: isBusy }) : {})}
                                 className="group/row flex items-center gap-0.5 rounded-xl data-[drop-target=true]:ring-2 data-[drop-target=true]:ring-[#79ae97] data-[dragging=true]:opacity-50"
                               >
-                                <DragHandle className="opacity-30 transition group-hover/row:opacity-100 group-focus-within/row:opacity-100" />
+                                {reorderable ? <DragHandle className="opacity-30 transition group-hover/row:opacity-100 group-focus-within/row:opacity-100" /> : null}
                                 <div className="min-w-0 flex-1">{button}</div>
-                                <ReorderButtons
-                                  label={item.label}
-                                  disabled={isBusy}
-                                  canMoveUp={position > 0}
-                                  canMoveDown={position < peers.length - 1}
-                                  onMove={(direction) => moveSidebarSection(item.page, direction)}
-                                  className="opacity-60 transition group-hover/row:opacity-100 group-focus-within/row:opacity-100"
-                                />
+                                {copyButton}
+                                {reorderable ? (
+                                  <ReorderButtons
+                                    label={item.label}
+                                    disabled={isBusy}
+                                    canMoveUp={position > 0}
+                                    canMoveDown={position < peers.length - 1}
+                                    onMove={(direction) => moveSidebarSection(item.page, direction)}
+                                    className="opacity-60 transition group-hover/row:opacity-100 group-focus-within/row:opacity-100"
+                                  />
+                                ) : null}
                               </div>
                             );
                           };
@@ -5748,24 +5850,40 @@ export default function AdminQuestionnaireBuilder({
                         );
                         const peers = getReorderableSidebarPages(definition, page.id, sidebarOrderOptions);
                         const position = peers.findIndex((item) => item.id === page.id);
-                        if (pageSearch || position < 0 || peers.length < 2) return pageButton;
+                        const reorderable = !pageSearch && position >= 0 && peers.length >= 2;
+                        const copyButton = !pageSearch && isCopyableMainApplicantSection(page) ? (
+                          <button
+                            type="button"
+                            data-testid="sidebar-copy-section"
+                            aria-label={`Copy ${navigationLabelById.get(page.id) || page.title} to dependents`}
+                            title="Copy section to dependents"
+                            className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded border border-transparent text-[#60786f] hover:border-[#d2dfd8] hover:bg-white focus-visible:border-[#8eb2a3] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#4F726B]/30"
+                            onClick={(event) => { event.stopPropagation(); openCopySectionDialog(page); }}
+                          >
+                            <Copy className="h-3.5 w-3.5" />
+                          </button>
+                        ) : null;
+                        if (!reorderable && !copyButton) return pageButton;
                         return (
                           <div
                             key={page.id}
-                            data-testid="sidebar-row"
+                            data-testid={reorderable ? "sidebar-row" : "sidebar-copy-row"}
                             data-page-id={page.id}
-                            {...sectionDrag.bind(page.id, { disabled: isBusy })}
+                            {...(reorderable ? sectionDrag.bind(page.id, { disabled: isBusy }) : {})}
                             className="flex items-center gap-1 rounded-lg data-[drop-target=true]:ring-2 data-[drop-target=true]:ring-[#79ae97] data-[dragging=true]:opacity-50"
                           >
-                            <DragHandle />
+                            {reorderable ? <DragHandle /> : null}
                             <div className="min-w-0 flex-1">{pageButton}</div>
-                            <ReorderButtons
-                              label={navigationLabelById.get(page.id) || page.title}
-                              disabled={isBusy}
-                              canMoveUp={position > 0}
-                              canMoveDown={position < peers.length - 1}
-                              onMove={(direction) => moveSidebarSection(page, direction)}
-                            />
+                            {copyButton}
+                            {reorderable ? (
+                              <ReorderButtons
+                                label={navigationLabelById.get(page.id) || page.title}
+                                disabled={isBusy}
+                                canMoveUp={position > 0}
+                                canMoveDown={position < peers.length - 1}
+                                onMove={(direction) => moveSidebarSection(page, direction)}
+                              />
+                            ) : null}
                           </div>
                         );
                       })}
@@ -6260,6 +6378,19 @@ export default function AdminQuestionnaireBuilder({
                   )}
                 </main>
               </div>
+              {previewOpen ? (
+                <QuestionnaireClientPreview
+                  open={previewOpen}
+                  onClose={() => setPreviewOpen(false)}
+                  expanded={previewExpanded}
+                  onToggleExpanded={() => setPreviewExpanded((current) => !current)}
+                  definition={definition}
+                  activePage={activePage}
+                  previewPersonId={previewPersonId}
+                  onPreviewPersonChange={setPreviewPersonId}
+                />
+              ) : null}
+              </div>
             </fieldset>
           )}
           {definition ? <BuilderSaveActions isBusy={isBusy} isDirty={isDirty} isSaving={isSaving} savedDefinition={savedDefinition} onCancel={discardDefinitionChanges} onSave={() => saveDefinition()} /> : null}
@@ -6278,6 +6409,7 @@ export default function AdminQuestionnaireBuilder({
       {createQuestionnaireDialog}
       {deleteQuestionDialog}
       {newSectionDialogElement}
+      {copySectionDialogElement}
       <header className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
         <div>
           {embeddedInMatter ? <Button type="button" variant="outline" size="sm" className="mb-5 border-[#c7d8d0] bg-white text-[#38564b]" onClick={returnToQuestionnaireLibrary}><ArrowLeft className="h-4 w-4" />Visa questionnaires</Button> : null}

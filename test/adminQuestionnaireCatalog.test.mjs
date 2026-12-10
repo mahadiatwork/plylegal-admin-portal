@@ -10,6 +10,8 @@ import * as questionnaireConditionalBranches from "../src/lib/questionnaireCondi
 import * as questionnaireQuestionDeletion from "../src/lib/questionnaireQuestionDeletion.js";
 import * as questionnaireNavigation from "../src/lib/questionnaireNavigation.js";
 import * as questionnaireNavigationModel from "../src/lib/questionnaireNavigationModel.js";
+import * as questionnaireSectionCopy from "../src/lib/questionnaireSectionCopy.js";
+import * as questionnairePreviewAdmin from "../src/lib/questionnairePreviewAdmin.js";
 
 const require = createRequire(import.meta.url);
 const { loadBindings, transform } = require("next/dist/build/swc");
@@ -224,6 +226,11 @@ async function loadComponent(relativePath) {
     if (specifier === "@/lib/questionnaireQuestionDeletion") return questionnaireQuestionDeletion;
     if (specifier === "@/lib/questionnaireNavigation") return questionnaireNavigation;
     if (specifier === "@/lib/questionnaireNavigationModel") return questionnaireNavigationModel;
+    if (specifier === "@/lib/questionnaireSectionCopy") return questionnaireSectionCopy;
+    if (specifier === "@/lib/questionnairePreviewAdmin") return questionnairePreviewAdmin;
+    if (specifier === "@/components/admin/QuestionnaireClientPreview") {
+      return { QuestionnaireClientPreview: "questionnaire-client-preview" };
+    }
     if (specifier === "@/components/admin/QuestionnaireStructureControls") return structureControls;
     if (specifier === "@/lib/questionnaireClientPresentation") {
       return {
