@@ -76,7 +76,7 @@ const DESTINATION_PAGE_METADATA_KEYS = [
   "legacyCatalogVersion", "legacyCatalogBaseline", "customSection",
 ];
 const COLLECTION_VALIDATION_RULES = new Set([
-  "minimumRows", "minRowsWhenEquals", "residenceHistoryCoverage", "continuousHistoryCoverage",
+  "minimumRows", "minRowsWhenEquals", "rowsMustInclude", "residenceHistoryCoverage", "continuousHistoryCoverage",
 ]);
 
 const MAIN_APPLICANT_TITLE_PREFIX = /^main applicant(?:['’]s)?\s*(?:[-–—:]\s*)?/i;

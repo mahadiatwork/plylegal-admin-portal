@@ -65,6 +65,7 @@ export const QUESTIONNAIRE_VALIDATOR_IDS = [
   "maxLength",
   "minimumRows",
   "minRowsWhenEquals",
+  "rowsMustInclude",
   "requiredWhenStatusIn",
   "requiredWhenEquals",
   "continuousHistoryCoverage",

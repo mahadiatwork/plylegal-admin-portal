@@ -4,6 +4,7 @@ import { questionnaireBuiltInTemplates } from "./questionnaireBuiltIns.js";
 import { hydrateLegacyQuestionnaireDefinition } from "./questionnaireLegacyProtection.js";
 import { PROTECTION_TRAVEL_HISTORY_ROUTE, PROTECTION_FUTURE_TRAVEL_ROUTE, PROTECTION_SPOUSE_DETAILS_ROUTE } from "./questionnaireBuiltInProtectionDynamic.js";
 import { sharedTemporaryWorkRoutes } from "./questionnaireBuiltInSharedTemporaryWork.js";
+import { getQuestionnaireDefinitionIssues } from "./questionnaireDefinitions.js";
 
 const protection = questionnaireBuiltInTemplates.find((item) => item.visaType === "protection");
 const travelPage = (definition) => definition.pages.find((page) => page.route === PROTECTION_TRAVEL_HISTORY_ROUTE);
@@ -54,8 +55,8 @@ test("the old page's rules are kept as data", () => {
 test("every other Protection page stays on the legacy renderer", () => {
   const rebuilt = [PROTECTION_TRAVEL_HISTORY_ROUTE, PROTECTION_FUTURE_TRAVEL_ROUTE, PROTECTION_SPOUSE_DETAILS_ROUTE, ...sharedTemporaryWorkRoutes("protection")];
   const others = protection.pages.filter((page) => !rebuilt.includes(page.route) && page.metadata?.renderer === "legacy");
-  assert.ok(others.length >= 15);
-  assert.equal(protection.pages.filter((page) => page.metadata?.dynamicParity === "certified").length, 17);
+  assert.ok(others.length >= 14);
+  assert.equal(protection.pages.filter((page) => page.metadata?.dynamicParity === "certified").length, 18);
 });
 
 test("a saved legacy copy is promoted without losing the owner's wording", () => {
@@ -255,4 +256,25 @@ test("Protection Family asks with the main applicant's name, starts on No, and l
   assert.equal(fields.relationship.options.length, 10);
   assert.equal(fields.relationship.label, "This person is the Main Applicant ({mainApplicantName})'s:");
   assert.deepEqual(members.metadata.presentation.columns.map((column) => column.format), ["fullName", "groupedDate", undefined]);
+});
+
+test("Protection Education lists the education history, requires Primary and Secondary records, and keeps the old formats", () => {
+  const page = protection.pages.find((item) => item.route === "/intake/protection/main-applicant/education");
+  assert.equal(page.metadata.dynamicParity, "certified");
+  assert.equal(page.metadata.renderer, undefined);
+  const [stored, history] = page.questions;
+  assert.equal(stored.answerKey, "has_secondary_education");
+  assert.equal(stored.metadata.storageOnly, true);
+  assert.equal(stored.defaultValue, "yes");
+  assert.equal(history.answerKey, "education_history");
+  const fields = Object.fromEntries(history.metadata.fields.map((field) => [field.answerKey, field]));
+  assert.deepEqual(fields.qualification.options.map((option) => option.value), ["Primary", "Secondary", "Diploma/Certificate", "Bachelor's", "Master's", "Doctorate/PhD", "Other"]);
+  assert.equal(fields.graduated.defaultValue, "no");
+  assert.equal(fields.date_from.yearRange, 130);
+  assert.deepEqual(fields.date_from.metadata.dateFormat, { day: "padded", month: "name" });
+  assert.deepEqual(history.metadata.presentation.columns.map((column) => column.format), [undefined, undefined, undefined, "groupedDate", "groupedDateOrOngoing", undefined]);
+  const ruleIds = history.metadata.validation.rules.map((rule) => rule.id);
+  assert.deepEqual(ruleIds, ["datePartsAllOrNone", "dateToNotBeforeDateFrom", "rowsMustInclude"]);
+  assert.deepEqual(history.metadata.validation.rules[2].config.values, ["Primary", "Secondary"]);
+  assert.equal(getQuestionnaireDefinitionIssues(protection).filter((issue) => /rowsMustInclude/.test(issue)).length, 0);
 });
