@@ -45,9 +45,9 @@ test("dates keep the old page's storage format", () => {
 });
 
 test("every other Partner page stays on the legacy renderer", () => {
-  assert.equal(partner.pages.filter((page) => page.metadata?.dynamicParity === "certified").length, 13);
+  assert.equal(partner.pages.filter((page) => page.metadata?.dynamicParity === "certified").length, 14);
   const rebuilt = [PARTNER_TRAVEL_HISTORY_ROUTE, ...sharedTemporaryWorkRoutes("partner")];
-  assert.ok(partner.pages.filter((page) => !rebuilt.includes(page.route) && page.metadata?.renderer === "legacy").length >= 33);
+  assert.ok(partner.pages.filter((page) => !rebuilt.includes(page.route) && page.metadata?.renderer === "legacy").length >= 32);
 });
 
 test("a saved legacy copy is promoted without losing the owner's wording", () => {
@@ -71,4 +71,20 @@ test("Partner Main Applicant Other Names requires the Chinese code and Russian n
   for (const key of ["chinese_code", "patronymic_family_name", "patronymic_given_names"]) assert.equal(byKey[key].required, true, key);
   assert.equal(byKey.prev_dobs.metadata.fields[0].type, "dateParts");
   assert.equal(byKey.has_prev_dob.defaultValue, "no");
+});
+
+test("Partner Main Applicant Education has correct date labels, institution section and start-on-No default", () => {
+  const partner = questionnaireBuiltInTemplates.find((item) => item.id === "built-in-partner");
+  const page = partner.pages.find((item) => item.route === "/intake/partner/main-applicant/education");
+  assert.equal(page.metadata.dynamicParity, "certified");
+  const byKey = Object.fromEntries(page.questions.filter((question) => question.answerKey).map((question) => [question.answerKey, question]));
+  assert.equal(byKey.has_secondary_education.defaultValue, "no");
+  assert.deepEqual(byKey.education_history.visibleIf, [{ field: "has_secondary_education", op: "equals", value: "yes" }]);
+  const fields = Object.fromEntries(byKey.education_history.metadata.fields.map((field) => [field.answerKey, field]));
+  assert.equal(fields.date_from.label, "Date From");
+  assert.equal(fields.date_to.label, "Date To (leave blank if ongoing)");
+  assert.equal(fields.date_from.required, true);
+  assert.equal(fields.date_to.required, false);
+  assert.equal(fields.institution_name.metadata.group, "Institution Details");
+  assert.equal(byKey.education_history.metadata.presentation.columns[3].format, "yearFromDateParts");
 });

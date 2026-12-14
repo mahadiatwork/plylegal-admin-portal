@@ -20,6 +20,38 @@ export const PARTNER_TRAVEL_HISTORY_ROUTE = `${PA}/all-applicants/travel-history
 
 const clone = (value) => JSON.parse(JSON.stringify(value));
 
+export const PARTNER_EDUCATION_ROUTE = `${PA}/main-applicant/education`;
+
+/** Partner Main Applicant Education: the saved definition had the wrong label on both date fields. */
+export function enrichPartnerEducationPage(page) {
+  if (page.route !== PARTNER_EDUCATION_ROUTE) return page;
+  const dateLabels = { date_from: "Date From", date_to: "Date To (leave blank if ongoing)" };
+  const questions = page.questions.map((question) => {
+    if (question.answerKey !== "education_history") return question;
+    const fields = (question.metadata?.fields || []).map((field) => {
+      const label = dateLabels[field.answerKey];
+      if (!label) return field;
+      return {
+        ...field,
+        label,
+        metadata: { ...field.metadata, originalLabel: label, fieldGroup: { ...field.metadata?.fieldGroup, label } },
+      };
+    });
+    const presentation = {
+      ...(question.metadata?.presentation || {}),
+      columns: [
+        { key: "institution_name", label: "Institution" },
+        { key: "qualification_type", label: "Qualification" },
+        { key: "course_name", label: "Course Name" },
+        { key: "date_from", label: "Year Started", format: "yearFromDateParts" },
+        { key: "country", label: "Country" },
+      ],
+    };
+    return { ...question, metadata: { ...question.metadata, fields, presentation, originalPresentation: clone(presentation) } };
+  });
+  return { ...page, questions };
+}
+
 const HAS_TRAVEL_LABEL = "Has the main applicant travelled to any country in the last 10 years (since turning 16), or spent more than 3 consecutive months outside of their usual country of passport in the last 5 years?";
 
 const TRAVEL_COLUMNS = [
@@ -91,6 +123,13 @@ export function enrichPartnerTravelHistoryPage(page) {
 export const PARTNER_PARITY_RULES = {
   ...sharedTemporaryWorkRules("partner"),
   [`${PA}/main-applicant/other`]: mainApplicantOtherRules,
+  [PARTNER_EDUCATION_ROUTE]: {
+    // The old page started on "No" until the client answered.
+    defaults: { has_secondary_education: "no" },
+    fieldGroups: { education_history: { institution_name: "Institution Details" } },
+    // New entries store plain numbers for day and month.
+    dateFormats: { "*": { day: "number", month: "number" } },
+  },
   [PARTNER_TRAVEL_HISTORY_ROUTE]: {
     // The old page stored day as "01" and the month by name ("January").
     dateFormats: { "*": { day: "padded", month: "name" } },
@@ -98,7 +137,7 @@ export const PARTNER_PARITY_RULES = {
 };
 
 /** Applies every Partner page enrichment in one step. */
-export const enrichPartnerDynamicPage = (page) => enrichMainApplicantOtherPage(enrichSharedTemporaryWorkPage(enrichPartnerTravelHistoryPage(page)));
+export const enrichPartnerDynamicPage = (page) => enrichPartnerEducationPage(enrichMainApplicantOtherPage(enrichSharedTemporaryWorkPage(enrichPartnerTravelHistoryPage(page))));
 
 /** Routes whose dynamic rendering passed the Client Portal parity suite. */
-export const PARTNER_CERTIFIED_ROUTES = [PARTNER_TRAVEL_HISTORY_ROUTE, `${PA}/main-applicant/other`, ...sharedTemporaryWorkRoutes("partner")];
+export const PARTNER_CERTIFIED_ROUTES = [PARTNER_TRAVEL_HISTORY_ROUTE, `${PA}/main-applicant/other`, PARTNER_EDUCATION_ROUTE, ...sharedTemporaryWorkRoutes("partner")];
