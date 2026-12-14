@@ -55,8 +55,8 @@ test("the old page's rules are kept as data", () => {
 test("every other Protection page stays on the legacy renderer", () => {
   const rebuilt = [PROTECTION_TRAVEL_HISTORY_ROUTE, PROTECTION_FUTURE_TRAVEL_ROUTE, PROTECTION_SPOUSE_DETAILS_ROUTE, ...sharedTemporaryWorkRoutes("protection")];
   const others = protection.pages.filter((page) => !rebuilt.includes(page.route) && page.metadata?.renderer === "legacy");
-  assert.ok(others.length >= 7);
-  assert.equal(protection.pages.filter((page) => page.metadata?.dynamicParity === "certified").length, 25);
+  assert.ok(others.length >= 6);
+  assert.equal(protection.pages.filter((page) => page.metadata?.dynamicParity === "certified").length, 26);
 });
 
 test("a saved legacy copy is promoted without losing the owner's wording", () => {
@@ -384,4 +384,21 @@ test("protection future addresses keep the gate, saved-address choice, new-addre
   assert.equal(fieldOf("date_from").metadata.storageOnly, undefined);
   assert.equal(fieldOf("date_from").maxYear, new Date().getFullYear() + 20);
   assert.equal(list.metadata.validation.rules.filter((rule) => rule.id === "requiredWhenEquals").length, 3);
+});
+
+test("protection character keeps what each Yes asks for: applicant, country, dates, types and table columns", () => {
+  const page = protection.pages.find((item) => item.route === "/intake/protection/all-applicants/character");
+  assert.equal(page.metadata.dynamicParity, "certified");
+  assert.ok(page.introBlocks.length >= 2);
+  const list = (key) => page.questions.find((q) => q.answerKey === key);
+  const police = list("police_check_details");
+  assert.deepEqual(police.metadata.fields.filter((f) => f.answerKey).map((f) => f.answerKey), ["applicant_name", "date_of_birth", "date_of_application", "issuing_country"]);
+  assert.equal(police.metadata.fields.find((f) => f.answerKey === "applicant_name").optionsSource, "applicants");
+  const service = list("military_service_details");
+  assert.ok(service.metadata.fields.some((f) => f.answerKey === "country_of_deployment"));
+  assert.ok(service.metadata.fields.some((f) => f.answerKey === "date_to"));
+  assert.equal(service.metadata.validation.rules.length, 2);
+  assert.equal(list("war_crimes_details").metadata.presentation.addDialogTitle, "War Crimes");
+  assert.deepEqual(list("war_crimes_details").metadata.presentation.columns.map((c) => c.label), ["Name", "Country", "Year"]);
+  assert.equal(list("war_crimes_details").metadata.fields[0].label, page.questions.find((q) => q.answerKey === "war_crimes").label);
 });
