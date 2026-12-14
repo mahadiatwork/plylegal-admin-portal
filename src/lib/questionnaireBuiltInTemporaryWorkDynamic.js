@@ -147,10 +147,15 @@ export const TEMPORARY_WORK_PARITY_RULES = {
   [`${TW}/main-applicant/employment`]: {
     defaults: { is_currently_employed: "no" },
     order: ["current_employer", "current_position", "current_country", "current_employment_type", "current_start_date"],
-    patches: Object.fromEntries(
-      ["current_employer", "current_position", "current_country", "current_employment_type"]
-        .map((answerKey) => [answerKey, { metadata: { width: "half" } }]),
-    ),
+    patches: {
+      ...Object.fromEntries(
+        ["current_employer", "current_position", "current_country", "current_employment_type"]
+          .map((answerKey) => [answerKey, { metadata: { width: "half" } }]),
+      ),
+      // 186 only: "What visa(s) were held" shows for Australia but, as on the old page, is never
+      // required. (The 482 questionnaire has no such field, so this does nothing there.)
+      "employment_history.visa_held": { metadata: { validation: { rules: [] } } },
+    },
     prefill: [{ answerKey: "still_working", value: "yes", mode: "whenEmpty" }],
     dateFormats: { "*": { day: "padded" } },
   },
@@ -218,12 +223,13 @@ const TEMPORARY_WORK_482_CONTENT_ROUTES = [
 
 // 186 renders the same client source pages as 482. These are the pages whose questions are
 // identical in both questionnaires (same answer keys, types, required flags and choices), so the
-// 482 rules apply unchanged. Pages where 186 genuinely differs (employment, which has an extra
-// "visa held" field and a 10-year history) and the two 186-only spouse pages (education and
-// language) are certified one at a time after their differences are checked.
+// 482 rules apply unchanged. Employment is also included: 186's only differences are the extra
+// "visa held" field (shown for Australia, never required) and the 10-year wording, both already
+// in the 186 questions. The two 186-only spouse pages (education and language) have no 482
+// equivalent and are certified one at a time.
 // The Client Portal parity suite must pass for the 186 context before this is merged to live.
 const TEMPORARY_WORK_186_CONTENT_ROUTES = [
-  "main-applicant/details", "main-applicant/identity", "main-applicant/contact-details",
+  "main-applicant/details", "main-applicant/identity", "main-applicant/contact-details", "main-applicant/employment",
   "main-applicant/other", "main-applicant/education", "main-applicant/skills", "main-applicant/language",
   "spouse-partner/details", "spouse-partner/identity", "spouse-partner/other-details",
   "children/child-profile/details", "children/child-profile/identity", "children/child-profile/other", "children/child-profile/custody",
