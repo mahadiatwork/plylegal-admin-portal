@@ -55,8 +55,8 @@ test("the old page's rules are kept as data", () => {
 test("every other Protection page stays on the legacy renderer", () => {
   const rebuilt = [PROTECTION_TRAVEL_HISTORY_ROUTE, PROTECTION_FUTURE_TRAVEL_ROUTE, PROTECTION_SPOUSE_DETAILS_ROUTE, ...sharedTemporaryWorkRoutes("protection")];
   const others = protection.pages.filter((page) => !rebuilt.includes(page.route) && page.metadata?.renderer === "legacy");
-  assert.ok(others.length >= 6);
-  assert.equal(protection.pages.filter((page) => page.metadata?.dynamicParity === "certified").length, 26);
+  assert.ok(others.length >= 5);
+  assert.equal(protection.pages.filter((page) => page.metadata?.dynamicParity === "certified").length, 27);
 });
 
 test("a saved legacy copy is promoted without losing the owner's wording", () => {
@@ -401,4 +401,24 @@ test("protection character keeps what each Yes asks for: applicant, country, dat
   assert.equal(list("war_crimes_details").metadata.presentation.addDialogTitle, "War Crimes");
   assert.deepEqual(list("war_crimes_details").metadata.presentation.columns.map((c) => c.label), ["Name", "Country", "Year"]);
   assert.equal(list("war_crimes_details").metadata.fields[0].label, page.questions.find((q) => q.answerKey === "war_crimes").label);
+});
+
+test("protection contacts keeps the old wording, sections, phone rows and table", () => {
+  const page = protection.pages.find((item) => item.route === "/intake/protection/all-applicants/contacts");
+  assert.equal(page.metadata.dynamicParity, "certified");
+  assert.equal(page.introBlocks.length, 1);
+  assert.equal(page.questions[0].label, "Personal Contacts for {mainApplicantName}");
+  const gate = page.questions.find((q) => q.answerKey === "has_family_in_australia");
+  assert.ok(gate.label.startsWith("Does {mainApplicantName} have any family"));
+  const list = page.questions.find((q) => q.answerKey === "main_applicant_contacts");
+  assert.deepEqual(list.visibleIf, [{ field: "has_family_in_australia", op: "equals", value: "yes" }]);
+  assert.equal(list.metadata.presentation.addDialogTitle, "Personal Contact");
+  assert.deepEqual(list.metadata.presentation.columns.map((c) => c.label), ["Name", "Date of Birth", "Relationship"]);
+  const headings = list.metadata.fields.filter((f) => f.type === "heading").map((f) => f.label);
+  assert.deepEqual(headings, ["Personal Details", "Contact Information", "Residential Address"]);
+  const relationship = list.metadata.fields.find((f) => f.answerKey === "relationship");
+  assert.equal(relationship.label, "Relationship to {mainApplicantName}");
+  assert.equal(list.metadata.fields.find((f) => f.answerKey === "mobile_phone_number").metadata.rowGroup, "mobile");
+  assert.equal(list.metadata.fields.find((f) => f.answerKey === "after_hours_phone_country_code").optionsSource, "countryCodes");
+  assert.equal(list.metadata.fields.find((f) => f.answerKey === "family_name").label, "Family Name");
 });
