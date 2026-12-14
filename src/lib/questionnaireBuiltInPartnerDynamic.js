@@ -12,6 +12,7 @@
  * route: plylegal-client-portal/e2e/questionnaire-dynamic-parity.spec.js
  */
 
+import { childDetailsRules, enrichChildDetailsPage } from "./questionnaireBuiltInChildDetails.js";
 import { enrichMainApplicantOtherPage, mainApplicantOtherRules } from "./questionnaireBuiltInMainApplicantOther.js";
 import { enrichSharedTemporaryWorkPage, sharedTemporaryWorkRoutes, sharedTemporaryWorkRules } from "./questionnaireBuiltInSharedTemporaryWork.js";
 
@@ -165,6 +166,7 @@ export function enrichPartnerTravelHistoryPage(page) {
 export const PARTNER_PARITY_RULES = {
   ...sharedTemporaryWorkRules("partner"),
   [`${PA}/main-applicant/other`]: mainApplicantOtherRules,
+  [`${PA}/children/child-profile/details`]: childDetailsRules,
   [PARTNER_LANGUAGE_ROUTE]: {
     // The old page started every question on "No", including "main language" in the popup.
     defaults: { is_english_main_language: "no", has_english_test: "no", studied_in_english: "no" },
@@ -186,7 +188,7 @@ export const PARTNER_PARITY_RULES = {
 };
 
 /** Applies every Partner page enrichment in one step. */
-export const enrichPartnerDynamicPage = (page) => enrichPartnerLanguagePage(enrichPartnerEducationPage(enrichMainApplicantOtherPage(enrichSharedTemporaryWorkPage(enrichPartnerTravelHistoryPage(page)))));
+export const enrichPartnerDynamicPage = (page) => enrichChildDetailsPage(enrichPartnerLanguagePage(enrichPartnerEducationPage(enrichMainApplicantOtherPage(enrichSharedTemporaryWorkPage(enrichPartnerTravelHistoryPage(page))))));
 
 /** Routes whose dynamic rendering passed the Client Portal parity suite. */
-export const PARTNER_CERTIFIED_ROUTES = [PARTNER_TRAVEL_HISTORY_ROUTE, `${PA}/main-applicant/other`, PARTNER_EDUCATION_ROUTE, PARTNER_LANGUAGE_ROUTE, ...sharedTemporaryWorkRoutes("partner")];
+export const PARTNER_CERTIFIED_ROUTES = [PARTNER_TRAVEL_HISTORY_ROUTE, `${PA}/main-applicant/other`, PARTNER_EDUCATION_ROUTE, PARTNER_LANGUAGE_ROUTE, `${PA}/children/child-profile/details`, ...sharedTemporaryWorkRoutes("partner")];

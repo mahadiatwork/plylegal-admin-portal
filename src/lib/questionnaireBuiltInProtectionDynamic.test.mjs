@@ -54,8 +54,8 @@ test("the old page's rules are kept as data", () => {
 test("every other Protection page stays on the legacy renderer", () => {
   const rebuilt = [PROTECTION_TRAVEL_HISTORY_ROUTE, PROTECTION_FUTURE_TRAVEL_ROUTE, PROTECTION_SPOUSE_DETAILS_ROUTE, ...sharedTemporaryWorkRoutes("protection")];
   const others = protection.pages.filter((page) => !rebuilt.includes(page.route) && page.metadata?.renderer === "legacy");
-  assert.ok(others.length >= 17);
-  assert.equal(protection.pages.filter((page) => page.metadata?.dynamicParity === "certified").length, 15);
+  assert.ok(others.length >= 16);
+  assert.equal(protection.pages.filter((page) => page.metadata?.dynamicParity === "certified").length, 16);
 });
 
 test("a saved legacy copy is promoted without losing the owner's wording", () => {
@@ -215,4 +215,23 @@ test("Protection Main Applicant Other Names keeps the old page's four questions,
   const dob = byKey.prev_dobs.metadata.fields[0];
   assert.equal(dob.type, "dateParts");
   assert.deepEqual(dob.parts, { day: "date_of_birth_day", month: "date_of_birth_month", year: "date_of_birth_year" });
+});
+
+test("Protection and Partner child Details ask the spouse relationship only when there is a spouse, and keep the old date formats", () => {
+  for (const template of questionnaireBuiltInTemplates.filter((item) => ["protection", "partner"].includes(item.visaType))) {
+    const page = template.pages.find((item) => item.route.endsWith("/children/child-profile/details"));
+    assert.equal(page.metadata.dynamicParity, "certified");
+    assert.equal(page.metadata.renderer, undefined);
+    const byKey = Object.fromEntries(page.questions.filter((question) => question.answerKey).map((question) => [question.answerKey, question]));
+    const relation = byKey.relationship_to_spouse;
+    assert.equal(relation.required, true);
+    assert.equal(relation.metadata.requiresSpouse, true);
+    assert.equal(relation.metadata.labelTemplate, "This person is {spouseName}'s:");
+    assert.equal(byKey.marital_status_date.required, false);
+    assert.deepEqual(byKey.birth.metadata.dateFormat, { day: "number", month: "number" });
+    const popup = Object.fromEntries(byKey.citizenships.metadata.fields.map((field) => [field.answerKey, field]));
+    assert.equal(popup.still_citizen.defaultValue, "yes");
+    assert.deepEqual(popup.date_obtained.metadata.dateFormat, { day: "number", month: "name" });
+    assert.equal(byKey.citizenships.validation.rules.length, 2);
+  }
 });

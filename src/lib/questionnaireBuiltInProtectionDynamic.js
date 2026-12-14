@@ -13,6 +13,7 @@
  *   plylegal-client-portal/e2e/questionnaire-dynamic-parity.spec.js
  */
 
+import { childDetailsRules, enrichChildDetailsPage } from "./questionnaireBuiltInChildDetails.js";
 import { enrichMainApplicantOtherPage, mainApplicantOtherRules } from "./questionnaireBuiltInMainApplicantOther.js";
 import { enrichSharedTemporaryWorkPage, sharedTemporaryWorkRoutes, sharedTemporaryWorkRules } from "./questionnaireBuiltInSharedTemporaryWork.js";
 
@@ -225,7 +226,7 @@ export function enrichProtectionSpouseDetailsPage(page) {
 
 /** Applies every Protection page enrichment in one step. */
 export const enrichProtectionDynamicPage = (page) =>
-  enrichMainApplicantOtherPage(enrichSharedTemporaryWorkPage(enrichProtectionSpouseDetailsPage(enrichProtectionFutureTravelPage(enrichProtectionTravelHistoryPage(page)))));
+  enrichChildDetailsPage(enrichMainApplicantOtherPage(enrichSharedTemporaryWorkPage(enrichProtectionSpouseDetailsPage(enrichProtectionFutureTravelPage(enrichProtectionTravelHistoryPage(page))))));
 
 const yes = (field) => [{ field, op: "equals", value: "yes" }];
 
@@ -240,6 +241,7 @@ const spouseProfilePrefill = [
 export const PROTECTION_PARITY_RULES = {
   ...sharedTemporaryWorkRules("protection"),
   "/intake/protection/main-applicant/other": mainApplicantOtherRules,
+  "/intake/protection/children/child-profile/details": childDetailsRules,
   [PROTECTION_TRAVEL_HISTORY_ROUTE]: {
     // The old page always saved has_travel_history = "yes" and never asked the question.
     defaults: { has_travel_history: "yes" },
@@ -279,6 +281,7 @@ export const PROTECTION_PARITY_RULES = {
 /** Routes whose dynamic rendering passed the Client Portal parity suite. */
 export const PROTECTION_CERTIFIED_ROUTES = [
   "/intake/protection/main-applicant/other",
+  "/intake/protection/children/child-profile/details",
   PROTECTION_TRAVEL_HISTORY_ROUTE,
   PROTECTION_FUTURE_TRAVEL_ROUTE,
   PROTECTION_SPOUSE_DETAILS_ROUTE,
