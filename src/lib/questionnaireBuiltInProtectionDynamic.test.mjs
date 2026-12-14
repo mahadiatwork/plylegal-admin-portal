@@ -55,7 +55,7 @@ test("every other Protection page stays on the legacy renderer", () => {
   const rebuilt = [PROTECTION_TRAVEL_HISTORY_ROUTE, PROTECTION_FUTURE_TRAVEL_ROUTE, PROTECTION_SPOUSE_DETAILS_ROUTE, ...sharedTemporaryWorkRoutes("protection")];
   const others = protection.pages.filter((page) => !rebuilt.includes(page.route) && page.metadata?.renderer === "legacy");
   assert.ok(others.length >= 17);
-  assert.equal(protection.pages.filter((page) => page.metadata?.dynamicParity === "certified").length, 11);
+  assert.equal(protection.pages.filter((page) => page.metadata?.dynamicParity === "certified").length, 12);
 });
 
 test("a saved legacy copy is promoted without losing the owner's wording", () => {
@@ -163,4 +163,15 @@ test("Protection spouse Details matches the old page's saved formats and rules",
   assert.deepEqual(citizenships.validation.rules.map((rule) => rule.field), ["date_ceased_day", "reason_ceased"]);
   assert.equal(byKey("marital_status_date").required, false);
   assert.ok(page.metadata.prefill.every((rule) => rule.mode === "whenEmpty"));
+});
+
+test("Protection and Partner spouse Other Details keep the free-text issuing country box", () => {
+  for (const template of questionnaireBuiltInTemplates.filter((item) => ["protection", "partner"].includes(item.visaType))) {
+    const page = template.pages.find((item) => item.route.endsWith("/spouse-partner/other-details"));
+    assert.equal(page.metadata.dynamicParity, "certified");
+    const country = repeater({ questions: page.questions.filter((question) => question.answerKey === "other_names") }).metadata.fields.find((field) => field.answerKey === "issuing_country");
+    assert.equal(country.type, "text");
+    assert.equal(country.optionsSource, undefined);
+    assert.equal(page.questions.find((question) => question.answerKey === "has_other_names").defaultValue, "no");
+  }
 });

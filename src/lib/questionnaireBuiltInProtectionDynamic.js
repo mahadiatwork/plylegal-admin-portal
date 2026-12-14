@@ -13,7 +13,7 @@
  *   plylegal-client-portal/e2e/questionnaire-dynamic-parity.spec.js
  */
 
-import { sharedTemporaryWorkRoutes, sharedTemporaryWorkRules } from "./questionnaireBuiltInSharedTemporaryWork.js";
+import { enrichSharedTemporaryWorkPage, sharedTemporaryWorkRoutes, sharedTemporaryWorkRules } from "./questionnaireBuiltInSharedTemporaryWork.js";
 
 const PR = "/intake/protection";
 export const PROTECTION_TRAVEL_HISTORY_ROUTE = `${PR}/all-applicants/travel-history`;
@@ -224,7 +224,7 @@ export function enrichProtectionSpouseDetailsPage(page) {
 
 /** Applies every Protection page enrichment in one step. */
 export const enrichProtectionDynamicPage = (page) =>
-  enrichProtectionSpouseDetailsPage(enrichProtectionFutureTravelPage(enrichProtectionTravelHistoryPage(page)));
+  enrichSharedTemporaryWorkPage(enrichProtectionSpouseDetailsPage(enrichProtectionFutureTravelPage(enrichProtectionTravelHistoryPage(page))));
 
 const yes = (field) => [{ field, op: "equals", value: "yes" }];
 

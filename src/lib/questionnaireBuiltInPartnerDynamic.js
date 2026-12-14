@@ -12,7 +12,7 @@
  * route: plylegal-client-portal/e2e/questionnaire-dynamic-parity.spec.js
  */
 
-import { sharedTemporaryWorkRoutes, sharedTemporaryWorkRules } from "./questionnaireBuiltInSharedTemporaryWork.js";
+import { enrichSharedTemporaryWorkPage, sharedTemporaryWorkRoutes, sharedTemporaryWorkRules } from "./questionnaireBuiltInSharedTemporaryWork.js";
 
 const PA = "/intake/partner";
 export const PARTNER_TRAVEL_HISTORY_ROUTE = `${PA}/all-applicants/travel-history`;
@@ -94,6 +94,9 @@ export const PARTNER_PARITY_RULES = {
     dateFormats: { "*": { day: "padded", month: "name" } },
   },
 };
+
+/** Applies every Partner page enrichment in one step. */
+export const enrichPartnerDynamicPage = (page) => enrichSharedTemporaryWorkPage(enrichPartnerTravelHistoryPage(page));
 
 /** Routes whose dynamic rendering passed the Client Portal parity suite. */
 export const PARTNER_CERTIFIED_ROUTES = [PARTNER_TRAVEL_HISTORY_ROUTE, ...sharedTemporaryWorkRoutes("partner")];
