@@ -46,9 +46,9 @@ test("dates keep the old page's storage format", () => {
 });
 
 test("every other Partner page stays on the legacy renderer", () => {
-  assert.equal(partner.pages.filter((page) => page.metadata?.dynamicParity === "certified").length, 19);
+  assert.equal(partner.pages.filter((page) => page.metadata?.dynamicParity === "certified").length, 20);
   const rebuilt = [PARTNER_TRAVEL_HISTORY_ROUTE, ...sharedTemporaryWorkRoutes("partner")];
-  assert.ok(partner.pages.filter((page) => !rebuilt.includes(page.route) && page.metadata?.renderer === "legacy").length >= 27);
+  assert.ok(partner.pages.filter((page) => !rebuilt.includes(page.route) && page.metadata?.renderer === "legacy").length >= 26);
 });
 
 test("a saved legacy copy is promoted without losing the owner's wording", () => {
@@ -163,4 +163,15 @@ test("Partner Child Identity keeps the old columns, defaults and shows custody o
   assert.equal(byKey.has_sole_custody.metadata.requiresUnder18, true);
   assert.equal(byKey.custody_order_details.metadata.requiresUnder18, true);
   assert.ok(page.questions.some((question) => question.type === "heading" && question.label === "Child custody details"));
+});
+
+test("Partner Visas shows the decision questions for refused, withdrawn or cancelled visas", () => {
+  const page = partner.pages.find((item) => item.route === "/intake/partner/all-applicants/visas");
+  assert.equal(page.metadata.dynamicParity, "certified");
+  const history = page.questions.find((question) => question.answerKey === "visa_history");
+  assert.equal(history.label, "Visa for main applicant");
+  const fields = Object.fromEntries(history.metadata.fields.map((field) => [field.answerKey, field]));
+  assert.equal(fields.decision_date.visibleIf[0].op, "anyOf");
+  assert.equal(fields.application_date.yearRange, 50);
+  assert.equal(fields.linked_passport.type, "text");
 });

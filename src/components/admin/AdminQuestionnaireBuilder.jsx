@@ -1512,6 +1512,8 @@ function InlinePresentationEditor({ presentation = {}, onChange, structureLocked
                 <option value="commaSeparatedLabels">Comma-separated labels</option>
                 <option value="fullName">Full name (given names + family name)</option>
                 <option value="monthDayYear">Date as "March 5, 1990"</option>
+                <option value="visaDecisionDate">Visa decision date (cancelled, decided or granted)</option>
+                <option value="dashIfEmpty">Text, or "-" when empty</option>
               </select>
             </div>
           ))}

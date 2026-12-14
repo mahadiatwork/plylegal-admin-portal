@@ -44,6 +44,7 @@ export const QUESTIONNAIRE_OPTION_SOURCES = [
   "skillsAssessmentTypes",
   "skillsAssessmentOutcomes",
   "profileRoles",
+  "passports",
 ];
 export const QUESTIONNAIRE_ROW_FORMATTERS = [
   "groupedDate",
@@ -54,6 +55,8 @@ export const QUESTIONNAIRE_ROW_FORMATTERS = [
   "commaSeparatedLabels",
   "fullName",
   "monthDayYear",
+  "visaDecisionDate",
+  "dashIfEmpty",
   // Protection-named aliases remain supported for already-saved definitions.
   "protectionDate",
   "protectionDateOrOngoing",

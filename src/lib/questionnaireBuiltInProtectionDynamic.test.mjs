@@ -55,8 +55,8 @@ test("the old page's rules are kept as data", () => {
 test("every other Protection page stays on the legacy renderer", () => {
   const rebuilt = [PROTECTION_TRAVEL_HISTORY_ROUTE, PROTECTION_FUTURE_TRAVEL_ROUTE, PROTECTION_SPOUSE_DETAILS_ROUTE, ...sharedTemporaryWorkRoutes("protection")];
   const others = protection.pages.filter((page) => !rebuilt.includes(page.route) && page.metadata?.renderer === "legacy");
-  assert.ok(others.length >= 11);
-  assert.equal(protection.pages.filter((page) => page.metadata?.dynamicParity === "certified").length, 20);
+  assert.ok(others.length >= 10);
+  assert.equal(protection.pages.filter((page) => page.metadata?.dynamicParity === "certified").length, 21);
 });
 
 test("a saved legacy copy is promoted without losing the owner's wording", () => {
@@ -309,4 +309,23 @@ test("Protection Child Identity keeps the old columns, defaults and shows custod
   assert.equal(byKey.has_sole_custody.metadata.requiresUnder18, true);
   assert.equal(byKey.custody_order_details.metadata.requiresUnder18, true);
   assert.ok(page.questions.some((question) => question.type === "heading" && question.label === "Child custody details"));
+});
+
+test("Protection Visas keeps the old outcome rules, columns and Linked Passport choices", () => {
+  const page = protection.pages.find((item) => item.route === "/intake/protection/all-applicants/visas");
+  assert.equal(page.metadata.dynamicParity, "certified");
+  const byKey = Object.fromEntries(page.questions.filter((question) => question.answerKey).map((question) => [question.answerKey, question]));
+  assert.equal(byKey.has_previous_visa.defaultValue, "no");
+  assert.match(byKey.has_previous_visa.label, /\{mainApplicantName\}/);
+  assert.deepEqual(byKey.main_applicant_visas.visibleIf, [{ field: "has_previous_visa", op: "equals", value: "yes" }]);
+  const fields = Object.fromEntries(byKey.main_applicant_visas.metadata.fields.map((field) => [field.answerKey, field]));
+  assert.equal(fields.linked_passport.optionsSource, "passports");
+  assert.equal(fields.linked_passport.metadata.clearOption, "None");
+  assert.deepEqual(fields.place_of_issue.visibleIf, [{ field: "outcome", op: "equals", value: "Granted" }]);
+  assert.deepEqual(fields.decision_date.visibleIf, [{ field: "outcome", op: "in", value: ["Refused", "Withdrawn"] }]);
+  assert.ok(byKey.main_applicant_visas.metadata.fields.every((field) => !String(field.label).includes("*")));
+  const rules = byKey.main_applicant_visas.metadata.validation.rules;
+  assert.ok(rules.some((rule) => rule.field === "visa_number" && rule.config.value === "Granted"));
+  assert.ok(rules.some((rule) => rule.field === "cancellation_details" && rule.config.value === "yes"));
+  assert.deepEqual(byKey.main_applicant_visas.metadata.presentation.columns.map((column) => column.label), ["Country", "Type", "Linked Passport", "Decision Date", "Outcome", "Cancelled"]);
 });
