@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { questionnaireBuiltInTemplates } from "./questionnaireBuiltIns.js";
 import { hydrateLegacyQuestionnaireDefinition } from "./questionnaireLegacyProtection.js";
 import { PROTECTION_TRAVEL_HISTORY_ROUTE, PROTECTION_FUTURE_TRAVEL_ROUTE } from "./questionnaireBuiltInProtectionDynamic.js";
+import { sharedTemporaryWorkRoutes } from "./questionnaireBuiltInSharedTemporaryWork.js";
 
 const protection = questionnaireBuiltInTemplates.find((item) => item.visaType === "protection");
 const travelPage = (definition) => definition.pages.find((page) => page.route === PROTECTION_TRAVEL_HISTORY_ROUTE);
@@ -51,10 +52,10 @@ test("the old page's rules are kept as data", () => {
 });
 
 test("every other Protection page stays on the legacy renderer", () => {
-  const rebuilt = [PROTECTION_TRAVEL_HISTORY_ROUTE, PROTECTION_FUTURE_TRAVEL_ROUTE];
+  const rebuilt = [PROTECTION_TRAVEL_HISTORY_ROUTE, PROTECTION_FUTURE_TRAVEL_ROUTE, ...sharedTemporaryWorkRoutes("protection")];
   const others = protection.pages.filter((page) => !rebuilt.includes(page.route) && page.metadata?.renderer === "legacy");
-  assert.ok(others.length >= 25);
-  assert.equal(protection.pages.filter((page) => page.metadata?.dynamicParity === "certified").length, 2);
+  assert.ok(others.length >= 18);
+  assert.equal(protection.pages.filter((page) => page.metadata?.dynamicParity === "certified").length, 9);
 });
 
 test("a saved legacy copy is promoted without losing the owner's wording", () => {

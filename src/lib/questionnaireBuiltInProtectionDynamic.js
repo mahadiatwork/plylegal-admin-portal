@@ -13,6 +13,8 @@
  *   plylegal-client-portal/e2e/questionnaire-dynamic-parity.spec.js
  */
 
+import { sharedTemporaryWorkRoutes, sharedTemporaryWorkRules } from "./questionnaireBuiltInSharedTemporaryWork.js";
+
 const PR = "/intake/protection";
 export const PROTECTION_TRAVEL_HISTORY_ROUTE = `${PR}/all-applicants/travel-history`;
 export const PROTECTION_FUTURE_TRAVEL_ROUTE = `${PR}/all-applicants/future-travel`;
@@ -175,6 +177,7 @@ export const enrichProtectionDynamicPage = (page) => enrichProtectionFutureTrave
 const yes = (field) => [{ field, op: "equals", value: "yes" }];
 
 export const PROTECTION_PARITY_RULES = {
+  ...sharedTemporaryWorkRules("protection"),
   [PROTECTION_TRAVEL_HISTORY_ROUTE]: {
     // The old page always saved has_travel_history = "yes" and never asked the question.
     defaults: { has_travel_history: "yes" },
@@ -197,4 +200,8 @@ export const PROTECTION_PARITY_RULES = {
 };
 
 /** Routes whose dynamic rendering passed the Client Portal parity suite. */
-export const PROTECTION_CERTIFIED_ROUTES = [PROTECTION_TRAVEL_HISTORY_ROUTE, PROTECTION_FUTURE_TRAVEL_ROUTE];
+export const PROTECTION_CERTIFIED_ROUTES = [
+  PROTECTION_TRAVEL_HISTORY_ROUTE,
+  PROTECTION_FUTURE_TRAVEL_ROUTE,
+  ...sharedTemporaryWorkRoutes("protection"),
+];

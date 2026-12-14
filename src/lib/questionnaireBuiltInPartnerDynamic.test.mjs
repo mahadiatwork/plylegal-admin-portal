@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { questionnaireBuiltInTemplates } from "./questionnaireBuiltIns.js";
 import { hydrateLegacyQuestionnaireDefinition } from "./questionnaireLegacyProtection.js";
 import { PARTNER_TRAVEL_HISTORY_ROUTE } from "./questionnaireBuiltInPartnerDynamic.js";
+import { sharedTemporaryWorkRoutes } from "./questionnaireBuiltInSharedTemporaryWork.js";
 
 const partner = questionnaireBuiltInTemplates.find((item) => item.visaType === "partner");
 const travelPage = (definition) => definition.pages.find((page) => page.route === PARTNER_TRAVEL_HISTORY_ROUTE);
@@ -44,8 +45,9 @@ test("dates keep the old page's storage format", () => {
 });
 
 test("every other Partner page stays on the legacy renderer", () => {
-  assert.equal(partner.pages.filter((page) => page.metadata?.dynamicParity === "certified").length, 1);
-  assert.ok(partner.pages.filter((page) => page.route !== PARTNER_TRAVEL_HISTORY_ROUTE && page.metadata?.renderer === "legacy").length >= 40);
+  assert.equal(partner.pages.filter((page) => page.metadata?.dynamicParity === "certified").length, 8);
+  const rebuilt = [PARTNER_TRAVEL_HISTORY_ROUTE, ...sharedTemporaryWorkRoutes("partner")];
+  assert.ok(partner.pages.filter((page) => !rebuilt.includes(page.route) && page.metadata?.renderer === "legacy").length >= 33);
 });
 
 test("a saved legacy copy is promoted without losing the owner's wording", () => {
