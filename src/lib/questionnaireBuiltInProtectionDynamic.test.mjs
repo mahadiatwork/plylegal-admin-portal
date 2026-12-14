@@ -55,7 +55,7 @@ test("every other Protection page stays on the legacy renderer", () => {
   const rebuilt = [PROTECTION_TRAVEL_HISTORY_ROUTE, PROTECTION_FUTURE_TRAVEL_ROUTE, PROTECTION_SPOUSE_DETAILS_ROUTE, ...sharedTemporaryWorkRoutes("protection")];
   const others = protection.pages.filter((page) => !rebuilt.includes(page.route) && page.metadata?.renderer === "legacy");
   assert.ok(others.length >= 17);
-  assert.equal(protection.pages.filter((page) => page.metadata?.dynamicParity === "certified").length, 14);
+  assert.equal(protection.pages.filter((page) => page.metadata?.dynamicParity === "certified").length, 15);
 });
 
 test("a saved legacy copy is promoted without losing the owner's wording", () => {
@@ -197,4 +197,22 @@ test("Protection and Partner spouse Other Names list is only shown after the cli
     const list = page.questions.find((question) => question.answerKey === "other_names");
     assert.deepEqual(list.visibleIf, [{ field: "has_other_names", op: "equals", value: "yes" }]);
   }
+});
+
+test("Protection Main Applicant Other Names keeps the old page's four questions, defaults and saved answer names", () => {
+  const protection = questionnaireBuiltInTemplates.find((item) => item.id === "built-in-protection");
+  const page = protection.pages.find((item) => item.route === "/intake/protection/main-applicant/other");
+  assert.equal(page.metadata.dynamicParity, "certified");
+  assert.equal(page.metadata.renderer, undefined);
+  const byKey = Object.fromEntries(page.questions.filter((question) => question.answerKey).map((question) => [question.answerKey, question]));
+  for (const key of ["has_other_names", "use_chinese_code", "russian_descent", "has_prev_dob"]) assert.equal(byKey[key].defaultValue, "no", key);
+  assert.deepEqual(byKey.other_names.visibleIf, [{ field: "has_other_names", op: "equals", value: "yes" }]);
+  assert.deepEqual(byKey.prev_dobs.visibleIf, [{ field: "has_prev_dob", op: "equals", value: "yes" }]);
+  const fields = byKey.other_names.metadata.fields.map((field) => field.answerKey);
+  assert.deepEqual(fields.slice(0, 5), ["family_name", "given_names", "reason_for_change", "use_in_application", "has_evidence"]);
+  const issuing = byKey.other_names.metadata.fields.find((field) => field.answerKey === "issuing_country");
+  assert.equal(issuing.type, "text");
+  const dob = byKey.prev_dobs.metadata.fields[0];
+  assert.equal(dob.type, "dateParts");
+  assert.deepEqual(dob.parts, { day: "date_of_birth_day", month: "date_of_birth_month", year: "date_of_birth_year" });
 });

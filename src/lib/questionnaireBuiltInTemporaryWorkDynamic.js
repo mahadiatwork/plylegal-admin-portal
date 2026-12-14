@@ -29,7 +29,7 @@ const yes = (field) => [{ field, op: "equals", value: "yes" }];
 const CITIZENSHIP_REASON_OPTIONS = ["Birth", "Descent", "Naturalisation"].map((value) => ({ value, label: value }));
 
 // Other-name popups (main, spouse, child) only show evidence fields after "Yes".
-const otherNameEvidenceRules = {
+export const otherNameEvidenceRules = {
   fieldDefaults: { other_names: { has_evidence: "no" } },
   fieldGroups: { other_names: { has_evidence: "Other Name Evidence" } },
   visibleIf: Object.fromEntries(
