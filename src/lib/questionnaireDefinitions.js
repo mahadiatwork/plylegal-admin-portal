@@ -65,6 +65,7 @@ export const QUESTIONNAIRE_ROW_FORMATTERS = [
   "rowNumber",
   "travelRoute",
   "slashDate",
+  "applicantDob",
   "yesNoBoolean",
   // Protection-named aliases remain supported for already-saved definitions.
   "protectionDate",

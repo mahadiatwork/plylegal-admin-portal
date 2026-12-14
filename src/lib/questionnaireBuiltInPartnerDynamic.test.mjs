@@ -46,9 +46,9 @@ test("dates keep the old page's storage format", () => {
 });
 
 test("every other Partner page stays on the legacy renderer", () => {
-  assert.equal(partner.pages.filter((page) => page.metadata?.dynamicParity === "certified").length, 24);
+  assert.equal(partner.pages.filter((page) => page.metadata?.dynamicParity === "certified").length, 25);
   const rebuilt = [PARTNER_TRAVEL_HISTORY_ROUTE, ...sharedTemporaryWorkRoutes("partner")];
-  assert.ok(partner.pages.filter((page) => !rebuilt.includes(page.route) && page.metadata?.renderer === "legacy").length >= 22);
+  assert.ok(partner.pages.filter((page) => !rebuilt.includes(page.route) && page.metadata?.renderer === "legacy").length >= 21);
 });
 
 test("a saved legacy copy is promoted without losing the owner's wording", () => {
@@ -224,4 +224,20 @@ test("partner future travel keeps the old sections, required answers and table",
   assert.equal(fieldOf("flight_number").required, false);
   assert.equal(fieldOf("departure_date").metadata.group, "Departure Details");
   assert.equal(fieldOf("arrival_date").metadata.group, "Arrival Details");
+});
+
+test("partner character pop-ups keep their old titles, sentences, fields and table columns", () => {
+  const page = partner.pages.find((item) => item.route === "/intake/partner/all-applicants/character");
+  assert.equal(page.metadata.dynamicParity, "certified");
+  const list = (key) => page.questions.find((q) => q.answerKey === key);
+  const war = list("war_crimes_details");
+  assert.equal(war.metadata.presentation.addDialogTitle, "War Crimes");
+  assert.deepEqual(war.metadata.fields.filter((f) => f.answerKey).map((f) => f.answerKey), ["applicant_name", "country", "date", "details"]);
+  assert.deepEqual(war.metadata.presentation.columns.map((c) => c.label), ["Name", "Country", "Year", "Details"]);
+  assert.equal(war.metadata.fields[0].type, "paragraph");
+  const service = list("military_service_details");
+  assert.ok(service.metadata.presentation.columns.some((c) => c.format === "applicantDob"));
+  assert.equal(service.metadata.fields.find((f) => f.answerKey === "applicant_name").label, "Which applicant does this declaration apply to?");
+  assert.equal(list("convicted_offence_details").metadata.presentation.addDialogTitle, "Convictions for Crimes/Offences");
+  assert.ok(list("police_check_details").metadata.validation.rules.length >= 1);
 });
