@@ -257,7 +257,8 @@ test('dynamic date lists avoid false static choices and reviewed future ranges r
 test('legacy wording edits include nested row labels while live answer structure stays locked', () => {
   const source = normalizeQuestionnaireDefinition(questionnaireBuiltInTemplates.find(definition => definition.id === 'built-in-temporary-work-186'));
   const edited = structuredClone(source);
-  const page = edited.pages.find(page => page.route.endsWith('/main-applicant/other'));
+  // A 186 page that has not been rebuilt yet, so it is still structure-locked.
+  const page = edited.pages.find(page => page.route.endsWith('/spouse-partner/education'));
   page.questions[0].label = 'Updated question wording';
   const record = page.questions.find(question => question.metadata?.fields?.length);
   record.metadata.fields[0].label = 'Updated record field wording';
