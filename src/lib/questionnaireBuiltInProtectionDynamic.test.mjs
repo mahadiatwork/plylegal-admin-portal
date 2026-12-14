@@ -55,8 +55,8 @@ test("the old page's rules are kept as data", () => {
 test("every other Protection page stays on the legacy renderer", () => {
   const rebuilt = [PROTECTION_TRAVEL_HISTORY_ROUTE, PROTECTION_FUTURE_TRAVEL_ROUTE, PROTECTION_SPOUSE_DETAILS_ROUTE, ...sharedTemporaryWorkRoutes("protection")];
   const others = protection.pages.filter((page) => !rebuilt.includes(page.route) && page.metadata?.renderer === "legacy");
-  assert.ok(others.length >= 10);
-  assert.equal(protection.pages.filter((page) => page.metadata?.dynamicParity === "certified").length, 21);
+  assert.ok(others.length >= 9);
+  assert.equal(protection.pages.filter((page) => page.metadata?.dynamicParity === "certified").length, 22);
 });
 
 test("a saved legacy copy is promoted without losing the owner's wording", () => {
@@ -328,4 +328,24 @@ test("Protection Visas keeps the old outcome rules, columns and Linked Passport 
   assert.ok(rules.some((rule) => rule.field === "visa_number" && rule.config.value === "Granted"));
   assert.ok(rules.some((rule) => rule.field === "cancellation_details" && rule.config.value === "yes"));
   assert.deepEqual(byKey.main_applicant_visas.metadata.presentation.columns.map((column) => column.label), ["Country", "Type", "Linked Passport", "Decision Date", "Outcome", "Cancelled"]);
+});
+
+test("Protection Contact Details shows each phone number as one row and keeps the old defaults", () => {
+  const page = protection.pages.find((item) => item.route === "/intake/protection/all-applicants/contact-details");
+  assert.equal(page.metadata.dynamicParity, "certified");
+  const byKey = Object.fromEntries(page.questions.filter((question) => question.answerKey).map((question) => [question.answerKey, question]));
+  assert.equal(byKey.share_same_contact_phones.defaultValue, "no");
+  const rows = page.questions.filter((question) => question.metadata?.rowGroup);
+  assert.deepEqual([...new Set(rows.map((question) => question.metadata.rowGroup))], ["after_hours", "office_hours", "mobile"]);
+  assert.equal(rows.filter((question) => question.optionsSource === "countryCodes").length, 3);
+  assert.ok(page.questions.some((question) => question.type === "paragraph" && /postal address for the main applicant/.test(question.label)));
+});
+
+test("Protection Contact Details checks the shared email and that at least one phone number is given", () => {
+  const page = protection.pages.find((item) => item.route === "/intake/protection/all-applicants/contact-details");
+  const rulesOf = (key) => page.questions.find((question) => question.answerKey === key).validation.rules;
+  assert.equal(rulesOf("shared_email")[0].id, "emailFormat");
+  const phone = rulesOf("after_hours_phone_country_code")[0];
+  assert.equal(phone.id, "atLeastOneWhenEquals");
+  assert.equal(phone.config.fields.length, 8);
 });

@@ -46,9 +46,9 @@ test("dates keep the old page's storage format", () => {
 });
 
 test("every other Partner page stays on the legacy renderer", () => {
-  assert.equal(partner.pages.filter((page) => page.metadata?.dynamicParity === "certified").length, 20);
+  assert.equal(partner.pages.filter((page) => page.metadata?.dynamicParity === "certified").length, 21);
   const rebuilt = [PARTNER_TRAVEL_HISTORY_ROUTE, ...sharedTemporaryWorkRoutes("partner")];
-  assert.ok(partner.pages.filter((page) => !rebuilt.includes(page.route) && page.metadata?.renderer === "legacy").length >= 26);
+  assert.ok(partner.pages.filter((page) => !rebuilt.includes(page.route) && page.metadata?.renderer === "legacy").length >= 25);
 });
 
 test("a saved legacy copy is promoted without losing the owner's wording", () => {
@@ -174,4 +174,15 @@ test("Partner Visas shows the decision questions for refused, withdrawn or cance
   assert.equal(fields.decision_date.visibleIf[0].op, "anyOf");
   assert.equal(fields.application_date.yearRange, 50);
   assert.equal(fields.linked_passport.type, "text");
+});
+
+test("Partner Contact Details shows each phone number as one row and keeps the old defaults", () => {
+  const page = partner.pages.find((item) => item.route === "/intake/partner/all-applicants/contact-details");
+  assert.equal(page.metadata.dynamicParity, "certified");
+  const byKey = Object.fromEntries(page.questions.filter((question) => question.answerKey).map((question) => [question.answerKey, question]));
+  assert.equal(byKey.share_contact_phone_numbers.defaultValue, "No");
+  const rows = page.questions.filter((question) => question.metadata?.rowGroup);
+  assert.deepEqual([...new Set(rows.map((question) => question.metadata.rowGroup))], ["after_hours", "office_hours", "mobile"]);
+  assert.equal(rows.filter((question) => question.optionsSource === "countryCodes").length, 3);
+  assert.ok(page.questions.some((question) => question.type === "paragraph" && /postal address for the main applicant/.test(question.label)));
 });

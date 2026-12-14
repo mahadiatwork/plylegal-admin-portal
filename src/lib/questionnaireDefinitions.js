@@ -45,6 +45,7 @@ export const QUESTIONNAIRE_OPTION_SOURCES = [
   "skillsAssessmentOutcomes",
   "profileRoles",
   "passports",
+  "countryCodes",
 ];
 export const QUESTIONNAIRE_ROW_FORMATTERS = [
   "groupedDate",
@@ -74,6 +75,7 @@ export const QUESTIONNAIRE_VALIDATOR_IDS = [
   "continuousHistoryCoverage",
   "residenceHistoryCoverage",
   "emailFormat",
+  "atLeastOneWhenEquals",
 ];
 export const QUESTIONNAIRE_INTERPOLATION_TOKENS = [
   "{mainApplicantName}",
