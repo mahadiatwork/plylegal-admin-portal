@@ -55,7 +55,7 @@ test("every other Protection page stays on the legacy renderer", () => {
   const rebuilt = [PROTECTION_TRAVEL_HISTORY_ROUTE, PROTECTION_FUTURE_TRAVEL_ROUTE, ...sharedTemporaryWorkRoutes("protection")];
   const others = protection.pages.filter((page) => !rebuilt.includes(page.route) && page.metadata?.renderer === "legacy");
   assert.ok(others.length >= 18);
-  assert.equal(protection.pages.filter((page) => page.metadata?.dynamicParity === "certified").length, 9);
+  assert.equal(protection.pages.filter((page) => page.metadata?.dynamicParity === "certified").length, 10);
 });
 
 test("a saved legacy copy is promoted without losing the owner's wording", () => {
