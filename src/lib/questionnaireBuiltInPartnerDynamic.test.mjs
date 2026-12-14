@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { questionnaireBuiltInTemplates } from "./questionnaireBuiltIns.js";
 import { hydrateLegacyQuestionnaireDefinition } from "./questionnaireLegacyProtection.js";
 import { PARTNER_TRAVEL_HISTORY_ROUTE } from "./questionnaireBuiltInPartnerDynamic.js";
+import { getQuestionnaireDefinitionIssues, normalizeQuestionnaireDefinition } from "./questionnaireDefinitions.js";
 import { sharedTemporaryWorkRoutes } from "./questionnaireBuiltInSharedTemporaryWork.js";
 
 const partner = questionnaireBuiltInTemplates.find((item) => item.visaType === "partner");
@@ -45,9 +46,9 @@ test("dates keep the old page's storage format", () => {
 });
 
 test("every other Partner page stays on the legacy renderer", () => {
-  assert.equal(partner.pages.filter((page) => page.metadata?.dynamicParity === "certified").length, 16);
+  assert.equal(partner.pages.filter((page) => page.metadata?.dynamicParity === "certified").length, 17);
   const rebuilt = [PARTNER_TRAVEL_HISTORY_ROUTE, ...sharedTemporaryWorkRoutes("partner")];
-  assert.ok(partner.pages.filter((page) => !rebuilt.includes(page.route) && page.metadata?.renderer === "legacy").length >= 30);
+  assert.ok(partner.pages.filter((page) => !rebuilt.includes(page.route) && page.metadata?.renderer === "legacy").length >= 29);
 });
 
 test("a saved legacy copy is promoted without losing the owner's wording", () => {
@@ -102,4 +103,36 @@ test("Partner Main Applicant Language starts on No, with the old list headings a
   assert.deepEqual(date.metadata.dateFormat, { day: "padded", month: "name" });
   const proficiency = byKey.languages.metadata.fields.find((field) => field.answerKey === "proficiency");
   assert.deepEqual(proficiency.options.map((option) => option.value), ["Basic", "Intermediate", "Proficient", "Fluent/Native"]);
+});
+
+test("Partner Family shows the guidance and table after an answer, hides child choices on No, and keeps them through saving", () => {
+  const page = partner.pages.find((item) => item.route === "/intake/partner/main-applicant/family");
+  assert.equal(page.metadata.dynamicParity, "certified");
+  assert.equal(page.metadata.renderer, undefined);
+  assert.deepEqual(page.introBlocks, []);
+  const [hasChildren, withChildren, withoutChildren, members] = page.questions;
+  assert.equal(hasChildren.answerKey, "has_children");
+  assert.equal(hasChildren.defaultValue, undefined);
+  assert.match(hasChildren.label, /\{mainApplicantName\}/);
+  assert.match(withChildren.label, /Children \(including/);
+  assert.doesNotMatch(withoutChildren.label, /Children \(including/);
+  assert.deepEqual(withChildren.visibleIf, [{ field: "has_children", op: "equals", value: "Yes" }]);
+  assert.deepEqual(withoutChildren.visibleIf, [{ field: "has_children", op: "equals", value: "No" }]);
+  assert.deepEqual(members.visibleIf, [{ field: "has_children", op: "in", value: ["Yes", "No"] }]);
+  assert.deepEqual(members.metadata.validation.rules, [{ id: "minRowsWhenEquals", field: "children", config: { field: "has_children", value: "Yes", min: 1 } }]);
+  const fields = Object.fromEntries(members.metadata.fields.map((field) => [field.answerKey, field]));
+  assert.equal(fields.relationship.options.length, 24);
+  const conditional = fields.relationship.options.filter((option) => option.visibleIf).map((option) => option.value);
+  assert.deepEqual(conditional, ["Adopted Child", "Child", "Grand-Child", "Step-Child", "Step-Grandchild"]);
+  assert.deepEqual(fields.date_relationship_started.visibleIf, [{ field: "relationship", op: "equals", value: "Spouse/Partner" }]);
+  assert.deepEqual(members.metadata.presentation.columns.map((column) => column.format), ["fullName", "monthDayYear", undefined]);
+  assert.deepEqual(fields.birth.metadata.dateFormat, { day: "number", month: "number" });
+
+  // The definition checker accepts a condition on a choice, and saving keeps it.
+  const definition = { ...partner };
+  assert.ok(!getQuestionnaireDefinitionIssues(definition).some((issue) => /visibleIf|unknown/i.test(issue) && /options/.test(issue)));
+  const saved = normalizeQuestionnaireDefinition(definition);
+  const savedPage = saved.pages.find((item) => item.route === "/intake/partner/main-applicant/family");
+  const savedOptions = savedPage.questions.find((question) => question.answerKey === "children").metadata.fields.find((field) => field.answerKey === "relationship").options;
+  assert.deepEqual(savedOptions.find((option) => option.value === "Child").visibleIf, [{ field: "has_children", op: "notEquals", value: "No" }]);
 });

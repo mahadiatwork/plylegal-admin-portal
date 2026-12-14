@@ -53,6 +53,7 @@ export const QUESTIONNAIRE_ROW_FORMATTERS = [
   "yesNoLabel",
   "commaSeparatedLabels",
   "fullName",
+  "monthDayYear",
   // Protection-named aliases remain supported for already-saved definitions.
   "protectionDate",
   "protectionDateOrOngoing",
@@ -164,7 +165,7 @@ const QUESTION_FIELDS = new Set([
 ]);
 // Headings and explanatory text: display only, no answer fields.
 const DISPLAY_ITEM_FIELDS = new Set(["id", "type", "label", "visibleIf", "metadata"]);
-const OPTION_FIELDS = new Set(["value", "label"]);
+const OPTION_FIELDS = new Set(["value", "label", "visibleIf"]);
 const CONDITION_FIELDS = new Set(["field", "op", "value"]);
 const PART_FIELDS = new Set(["day", "month", "year"]);
 const VALIDATION_FIELDS = new Set(["requiredMessage", "rules"]);
@@ -305,6 +306,8 @@ function validateOptions(options, path, issues) {
     pushUnknownFields(option, OPTION_FIELDS, optionPath, issues);
     validateString(option.value, `${optionPath}.value`, issues, { required: true, max: MAX_KEY_LENGTH });
     validateString(option.label, `${optionPath}.label`, issues, { required: true, max: MAX_SHORT_TEXT_LENGTH });
+    // A choice may be offered only when other answers match (checked by the Client Portal).
+    validateConditions(option.visibleIf, `${optionPath}.visibleIf`, issues);
     if (typeof option.value === "string" && option.value.trim()) {
       const key = option.value.trim().toLocaleLowerCase("en");
       if (seenValues.has(key)) issues.push(`${optionPath}.value "${key}" is duplicated`);
@@ -1217,7 +1220,9 @@ function cloneJsonValue(value) {
 }
 
 function canonicalOption(option) {
-  return { value: option.value.trim(), label: option.label.trim() };
+  const normalized = { value: option.value.trim(), label: option.label.trim() };
+  if (Array.isArray(option.visibleIf) && option.visibleIf.length) normalized.visibleIf = cloneJsonValue(option.visibleIf);
+  return normalized;
 }
 
 function canonicalQuestion(question) {
