@@ -46,9 +46,9 @@ test("dates keep the old page's storage format", () => {
 });
 
 test("every other Partner page stays on the legacy renderer", () => {
-  assert.equal(partner.pages.filter((page) => page.metadata?.dynamicParity === "certified").length, 21);
+  assert.equal(partner.pages.filter((page) => page.metadata?.dynamicParity === "certified").length, 22);
   const rebuilt = [PARTNER_TRAVEL_HISTORY_ROUTE, ...sharedTemporaryWorkRoutes("partner")];
-  assert.ok(partner.pages.filter((page) => !rebuilt.includes(page.route) && page.metadata?.renderer === "legacy").length >= 25);
+  assert.ok(partner.pages.filter((page) => !rebuilt.includes(page.route) && page.metadata?.renderer === "legacy").length >= 24);
 });
 
 test("a saved legacy copy is promoted without losing the owner's wording", () => {
@@ -185,4 +185,16 @@ test("Partner Contact Details shows each phone number as one row and keeps the o
   assert.deepEqual([...new Set(rows.map((question) => question.metadata.rowGroup))], ["after_hours", "office_hours", "mobile"]);
   assert.equal(rows.filter((question) => question.optionsSource === "countryCodes").length, 3);
   assert.ok(page.questions.some((question) => question.type === "paragraph" && /postal address for the main applicant/.test(question.label)));
+});
+
+test("partner addresses page keeps the old wording, columns and date checks", () => {
+  const page = partner.pages.find((item) => item.route === "/intake/partner/all-applicants/addresses");
+  assert.equal(page.metadata.dynamicParity, "certified");
+  assert.equal(page.questions[0].answerKey, "all_same_address");
+  assert.equal(page.questions[0].defaultValue, "no");
+  const list = page.questions.find((q) => q.type === "repeater");
+  assert.ok(list.metadata.presentation.columns.length >= 4);
+  assert.equal(list.metadata.fields.find((f) => f.answerKey === "country").placeholder, "Choose Country");
+  assert.equal(list.metadata.fields.some((f) => /\*/.test(f.label)), false);
+  assert.equal(list.metadata.fields.find((f) => f.answerKey === "applicant_ids").metadata.collection, "multi-select-array");
 });

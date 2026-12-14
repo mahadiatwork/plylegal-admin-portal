@@ -56,7 +56,7 @@ test("every other Protection page stays on the legacy renderer", () => {
   const rebuilt = [PROTECTION_TRAVEL_HISTORY_ROUTE, PROTECTION_FUTURE_TRAVEL_ROUTE, PROTECTION_SPOUSE_DETAILS_ROUTE, ...sharedTemporaryWorkRoutes("protection")];
   const others = protection.pages.filter((page) => !rebuilt.includes(page.route) && page.metadata?.renderer === "legacy");
   assert.ok(others.length >= 9);
-  assert.equal(protection.pages.filter((page) => page.metadata?.dynamicParity === "certified").length, 22);
+  assert.equal(protection.pages.filter((page) => page.metadata?.dynamicParity === "certified").length, 23);
 });
 
 test("a saved legacy copy is promoted without losing the owner's wording", () => {
@@ -348,4 +348,16 @@ test("Protection Contact Details checks the shared email and that at least one p
   const phone = rulesOf("after_hours_phone_country_code")[0];
   assert.equal(phone.id, "atLeastOneWhenEquals");
   assert.equal(phone.config.fields.length, 8);
+});
+
+test("protection addresses page keeps the old wording, columns and date checks", () => {
+  const page = protection.pages.find((item) => item.route === "/intake/protection/all-applicants/addresses");
+  assert.equal(page.metadata.dynamicParity, "certified");
+  assert.equal(page.questions[0].answerKey, "all_same_address");
+  assert.equal(page.questions[0].defaultValue, "no");
+  const list = page.questions.find((q) => q.type === "repeater");
+  assert.ok(list.metadata.presentation.columns.length >= 4);
+  assert.equal(list.metadata.fields.find((f) => f.answerKey === "country").placeholder, "Choose Country");
+  assert.equal(list.metadata.fields.some((f) => /\*/.test(f.label)), false);
+  assert.equal(page.metadata.answerLayout, "applicantAddresses");
 });

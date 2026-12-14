@@ -1514,6 +1514,9 @@ function InlinePresentationEditor({ presentation = {}, onChange, structureLocked
                 <option value="monthDayYear">Date as "March 5, 1990"</option>
                 <option value="visaDecisionDate">Visa decision date (cancelled, decided or granted)</option>
                 <option value="dashIfEmpty">Text, or "-" when empty</option>
+                <option value="shortDate">Date as "5 Mar 2020"</option>
+                <option value="shortDateOrOngoing">Date as "5 Mar 2020", or "Ongoing" when empty</option>
+                <option value="addressLine">Whole address on one line</option>
               </select>
             </div>
           ))}

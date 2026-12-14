@@ -58,6 +58,9 @@ export const QUESTIONNAIRE_ROW_FORMATTERS = [
   "monthDayYear",
   "visaDecisionDate",
   "dashIfEmpty",
+  "shortDate",
+  "shortDateOrOngoing",
+  "addressLine",
   // Protection-named aliases remain supported for already-saved definitions.
   "protectionDate",
   "protectionDateOrOngoing",

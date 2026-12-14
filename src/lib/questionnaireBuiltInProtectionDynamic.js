@@ -1,3 +1,4 @@
+import { enrichProtectionAddressesPage, enrichPartnerAddressesPage, PROTECTION_ADDRESSES_ROUTE, PARTNER_ADDRESSES_ROUTE, protectionAddressesRules, partnerAddressesRules } from "./questionnaireBuiltInAddresses.js";
 import { enrichProtectionContactPage, enrichPartnerContactPage, PROTECTION_CONTACT_ROUTE, PARTNER_CONTACT_ROUTE, protectionContactRules, partnerContactRules } from "./questionnaireBuiltInContactDetails.js";
 import { enrichProtectionVisasPage, enrichPartnerVisasPage, PROTECTION_VISAS_ROUTE, PARTNER_VISAS_ROUTE, protectionVisasRules, partnerVisasRules } from "./questionnaireBuiltInVisas.js";
 import { CHILD_IDENTITY_ROUTES, enrichChildIdentityPage, childIdentityRules } from "./questionnaireBuiltInChildIdentity.js";
@@ -232,7 +233,7 @@ export function enrichProtectionSpouseDetailsPage(page) {
 
 /** Applies every Protection page enrichment in one step. */
 export const enrichProtectionDynamicPage = (page) =>
-  enrichProtectionContactPage(enrichProtectionVisasPage(enrichChildIdentityPage(enrichProtectionEmploymentPage(enrichProtectionEducationPage(enrichProtectionFamilyPage(enrichChildDetailsPage(enrichMainApplicantOtherPage(enrichSharedTemporaryWorkPage(enrichProtectionSpouseDetailsPage(enrichProtectionFutureTravelPage(enrichProtectionTravelHistoryPage(page))))))))))));
+  enrichProtectionAddressesPage(enrichProtectionContactPage(enrichProtectionVisasPage(enrichChildIdentityPage(enrichProtectionEmploymentPage(enrichProtectionEducationPage(enrichProtectionFamilyPage(enrichChildDetailsPage(enrichMainApplicantOtherPage(enrichSharedTemporaryWorkPage(enrichProtectionSpouseDetailsPage(enrichProtectionFutureTravelPage(enrichProtectionTravelHistoryPage(page)))))))))))));
 
 const yes = (field) => [{ field, op: "equals", value: "yes" }];
 
@@ -254,6 +255,7 @@ export const PROTECTION_PARITY_RULES = {
   [CHILD_IDENTITY_ROUTES[0]]: childIdentityRules,
   [PROTECTION_VISAS_ROUTE]: protectionVisasRules,
   [PROTECTION_CONTACT_ROUTE]: protectionContactRules,
+  [PROTECTION_ADDRESSES_ROUTE]: protectionAddressesRules,
   [PROTECTION_TRAVEL_HISTORY_ROUTE]: {
     // The old page always saved has_travel_history = "yes" and never asked the question.
     defaults: { has_travel_history: "yes" },
@@ -300,6 +302,7 @@ export const PROTECTION_CERTIFIED_ROUTES = [
   CHILD_IDENTITY_ROUTES[0],
   PROTECTION_VISAS_ROUTE,
   PROTECTION_CONTACT_ROUTE,
+  PROTECTION_ADDRESSES_ROUTE,
   PROTECTION_TRAVEL_HISTORY_ROUTE,
   PROTECTION_FUTURE_TRAVEL_ROUTE,
   PROTECTION_SPOUSE_DETAILS_ROUTE,
