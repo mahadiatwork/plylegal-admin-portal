@@ -82,11 +82,14 @@ test("partner Employment nests the fields its client page renders", () => {
 test("nested client-derived Partner fields stay out of editable presentation", () => {
   const page = pageFor("built-in-partner", "/intake/partner/all-applicants/future-addresses");
   const presentation = getClientQuestionnairePresentation(page);
-  const addresses = presentation.primaryEntries.find((entry) => entry.kind === "repeater");
+  // The list now sits under the Yes/No gate, so look inside the gate's conditional groups too.
+  const allEntries = (entries) => entries.flatMap((entry) => [entry, ...allEntries((entry.conditionalGroups || []).flatMap((group) => group.entries))]);
+  const addresses = allEntries(presentation.primaryEntries).find((entry) => entry.kind === "repeater");
   const displayedKeys = addresses.nestedEntries.flatMap((entry) => entry.questions.map((question) => question.answerKey));
 
   assert.ok(displayedKeys.includes("address_line1"));
-  ["address_display", "date_from", "date_to", "address"].forEach((key) => {
+  // The old page had real Date From / Date To inputs, so only the worked-out address stays hidden.
+  ["address_display", "address"].forEach((key) => {
     assert.ok(!displayedKeys.includes(key), `${key} must not be client-editable`);
   });
 });

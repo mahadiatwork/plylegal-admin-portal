@@ -46,9 +46,9 @@ test("dates keep the old page's storage format", () => {
 });
 
 test("every other Partner page stays on the legacy renderer", () => {
-  assert.equal(partner.pages.filter((page) => page.metadata?.dynamicParity === "certified").length, 22);
+  assert.equal(partner.pages.filter((page) => page.metadata?.dynamicParity === "certified").length, 23);
   const rebuilt = [PARTNER_TRAVEL_HISTORY_ROUTE, ...sharedTemporaryWorkRoutes("partner")];
-  assert.ok(partner.pages.filter((page) => !rebuilt.includes(page.route) && page.metadata?.renderer === "legacy").length >= 24);
+  assert.ok(partner.pages.filter((page) => !rebuilt.includes(page.route) && page.metadata?.renderer === "legacy").length >= 23);
 });
 
 test("a saved legacy copy is promoted without losing the owner's wording", () => {
@@ -197,4 +197,18 @@ test("partner addresses page keeps the old wording, columns and date checks", ()
   assert.equal(list.metadata.fields.find((f) => f.answerKey === "country").placeholder, "Choose Country");
   assert.equal(list.metadata.fields.some((f) => /\*/.test(f.label)), false);
   assert.equal(list.metadata.fields.find((f) => f.answerKey === "applicant_ids").metadata.collection, "multi-select-array");
+});
+
+test("partner future addresses keep the gate, saved-address choice, new-address checks and one-line address", () => {
+  const page = partner.pages.find((item) => item.route === "/intake/partner/all-applicants/future-addresses");
+  assert.equal(page.metadata.dynamicParity, "certified");
+  const list = page.questions.find((q) => q.answerKey === "future_addresses");
+  assert.equal(list.visibleIf[0].value, "Yes");
+  const fieldOf = (name) => list.metadata.fields.find((f) => f.answerKey === name);
+  assert.equal(fieldOf("selected_address").optionsSource, "savedAddresses");
+  assert.ok(fieldOf("address_line1").visibleIf);
+  assert.equal(fieldOf("address_display").metadata.deriveFrom, "addressDisplay");
+  assert.equal(fieldOf("date_from").metadata.storageOnly, undefined);
+  assert.equal(fieldOf("date_from").maxYear, new Date().getFullYear() + 20);
+  assert.equal(list.metadata.validation.rules.filter((rule) => rule.id === "requiredWhenEquals").length, 3);
 });

@@ -45,6 +45,7 @@ export const QUESTIONNAIRE_OPTION_SOURCES = [
   "skillsAssessmentOutcomes",
   "profileRoles",
   "passports",
+  "savedAddresses",
   "countryCodes",
 ];
 export const QUESTIONNAIRE_ROW_FORMATTERS = [

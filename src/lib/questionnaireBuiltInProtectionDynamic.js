@@ -1,3 +1,4 @@
+import { enrichProtectionFutureAddressesPage, enrichPartnerFutureAddressesPage, PROTECTION_FUTURE_ADDRESSES_ROUTE, PARTNER_FUTURE_ADDRESSES_ROUTE, protectionFutureAddressesRules, partnerFutureAddressesRules } from "./questionnaireBuiltInFutureAddresses.js";
 import { enrichProtectionLanguagesPage, PROTECTION_LANGUAGES_ROUTE, protectionLanguagesRules } from "./questionnaireBuiltInProtectionLanguages.js";
 import { enrichProtectionAddressesPage, enrichPartnerAddressesPage, PROTECTION_ADDRESSES_ROUTE, PARTNER_ADDRESSES_ROUTE, protectionAddressesRules, partnerAddressesRules } from "./questionnaireBuiltInAddresses.js";
 import { enrichProtectionContactPage, enrichPartnerContactPage, PROTECTION_CONTACT_ROUTE, PARTNER_CONTACT_ROUTE, protectionContactRules, partnerContactRules } from "./questionnaireBuiltInContactDetails.js";
@@ -234,7 +235,7 @@ export function enrichProtectionSpouseDetailsPage(page) {
 
 /** Applies every Protection page enrichment in one step. */
 export const enrichProtectionDynamicPage = (page) =>
-  enrichProtectionLanguagesPage(enrichProtectionAddressesPage(enrichProtectionContactPage(enrichProtectionVisasPage(enrichChildIdentityPage(enrichProtectionEmploymentPage(enrichProtectionEducationPage(enrichProtectionFamilyPage(enrichChildDetailsPage(enrichMainApplicantOtherPage(enrichSharedTemporaryWorkPage(enrichProtectionSpouseDetailsPage(enrichProtectionFutureTravelPage(enrichProtectionTravelHistoryPage(page))))))))))))));
+  enrichProtectionFutureAddressesPage(enrichProtectionLanguagesPage(enrichProtectionAddressesPage(enrichProtectionContactPage(enrichProtectionVisasPage(enrichChildIdentityPage(enrichProtectionEmploymentPage(enrichProtectionEducationPage(enrichProtectionFamilyPage(enrichChildDetailsPage(enrichMainApplicantOtherPage(enrichSharedTemporaryWorkPage(enrichProtectionSpouseDetailsPage(enrichProtectionFutureTravelPage(enrichProtectionTravelHistoryPage(page)))))))))))))));
 
 const yes = (field) => [{ field, op: "equals", value: "yes" }];
 
@@ -258,6 +259,7 @@ export const PROTECTION_PARITY_RULES = {
   [PROTECTION_CONTACT_ROUTE]: protectionContactRules,
   [PROTECTION_ADDRESSES_ROUTE]: protectionAddressesRules,
   [PROTECTION_LANGUAGES_ROUTE]: protectionLanguagesRules,
+  [PROTECTION_FUTURE_ADDRESSES_ROUTE]: protectionFutureAddressesRules,
   [PROTECTION_TRAVEL_HISTORY_ROUTE]: {
     // The old page always saved has_travel_history = "yes" and never asked the question.
     defaults: { has_travel_history: "yes" },
@@ -306,6 +308,7 @@ export const PROTECTION_CERTIFIED_ROUTES = [
   PROTECTION_CONTACT_ROUTE,
   PROTECTION_ADDRESSES_ROUTE,
   PROTECTION_LANGUAGES_ROUTE,
+  PROTECTION_FUTURE_ADDRESSES_ROUTE,
   PROTECTION_TRAVEL_HISTORY_ROUTE,
   PROTECTION_FUTURE_TRAVEL_ROUTE,
   PROTECTION_SPOUSE_DETAILS_ROUTE,
