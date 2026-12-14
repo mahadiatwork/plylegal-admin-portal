@@ -52,6 +52,7 @@ export const QUESTIONNAIRE_ROW_FORMATTERS = [
   "applicantNames",
   "yesNoLabel",
   "commaSeparatedLabels",
+  "fullName",
   // Protection-named aliases remain supported for already-saved definitions.
   "protectionDate",
   "protectionDateOrOngoing",

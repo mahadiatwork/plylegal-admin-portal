@@ -1510,6 +1510,7 @@ function InlinePresentationEditor({ presentation = {}, onChange, structureLocked
                 <option value="applicantNames">Applicant names</option>
                 <option value="yesNoLabel">Yes/No</option>
                 <option value="commaSeparatedLabels">Comma-separated labels</option>
+                <option value="fullName">Full name (given names + family name)</option>
               </select>
             </div>
           ))}

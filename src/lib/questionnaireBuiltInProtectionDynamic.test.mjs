@@ -54,8 +54,8 @@ test("the old page's rules are kept as data", () => {
 test("every other Protection page stays on the legacy renderer", () => {
   const rebuilt = [PROTECTION_TRAVEL_HISTORY_ROUTE, PROTECTION_FUTURE_TRAVEL_ROUTE, PROTECTION_SPOUSE_DETAILS_ROUTE, ...sharedTemporaryWorkRoutes("protection")];
   const others = protection.pages.filter((page) => !rebuilt.includes(page.route) && page.metadata?.renderer === "legacy");
-  assert.ok(others.length >= 16);
-  assert.equal(protection.pages.filter((page) => page.metadata?.dynamicParity === "certified").length, 16);
+  assert.ok(others.length >= 15);
+  assert.equal(protection.pages.filter((page) => page.metadata?.dynamicParity === "certified").length, 17);
 });
 
 test("a saved legacy copy is promoted without losing the owner's wording", () => {
@@ -234,4 +234,25 @@ test("Protection and Partner child Details ask the spouse relationship only when
     assert.deepEqual(popup.date_obtained.metadata.dateFormat, { day: "number", month: "name" });
     assert.equal(byKey.citizenships.validation.rules.length, 2);
   }
+});
+
+test("Protection Family asks with the main applicant's name, starts on No, and lists the family in a table", () => {
+  const page = protection.pages.find((item) => item.route === "/intake/protection/main-applicant/family");
+  assert.equal(page.metadata.dynamicParity, "certified");
+  assert.equal(page.metadata.renderer, undefined);
+  const [hasChildren, guidance, members] = page.questions;
+  assert.equal(hasChildren.answerKey, "has_children");
+  assert.equal(hasChildren.defaultValue, "no");
+  assert.match(hasChildren.label, /\{mainApplicantName\}/);
+  assert.equal(guidance.type, "paragraph");
+  assert.match(guidance.label, /Guardians/);
+  assert.equal(members.answerKey, "family_members");
+  assert.equal(members.visibleIf, undefined);
+  const fields = Object.fromEntries(members.metadata.fields.map((field) => [field.answerKey, field]));
+  assert.equal(fields.gender.type, "radio");
+  assert.equal(fields.birth.yearRange, 110);
+  assert.deepEqual(fields.birth.metadata.dateFormat, { day: "padded", month: "name" });
+  assert.equal(fields.relationship.options.length, 10);
+  assert.equal(fields.relationship.label, "This person is the Main Applicant ({mainApplicantName})'s:");
+  assert.deepEqual(members.metadata.presentation.columns.map((column) => column.format), ["fullName", "groupedDate", undefined]);
 });
