@@ -18,6 +18,7 @@ import { sharedTemporaryWorkRoutes, sharedTemporaryWorkRules } from "./questionn
 const PR = "/intake/protection";
 export const PROTECTION_TRAVEL_HISTORY_ROUTE = `${PR}/all-applicants/travel-history`;
 export const PROTECTION_FUTURE_TRAVEL_ROUTE = `${PR}/all-applicants/future-travel`;
+export const PROTECTION_SPOUSE_DETAILS_ROUTE = `${PR}/spouse-partner/details`;
 
 const clone = (value) => JSON.parse(JSON.stringify(value));
 const stripRequiredStar = (text) => (typeof text === "string" ? text.replace(/\s*\*\s*$/, "") : text);
@@ -171,10 +172,69 @@ export function enrichProtectionFutureTravelPage(page) {
   return next;
 }
 
+/* Spouse/Partner Details. The old Protection page has its own code (not the 482 page). Besides the
+ * shared personal-details questions it asks two more at the end ("Migration and Additional
+ * Details"), which the saved question list did not have, and its citizenship popup requires the
+ * date ceased and the reason when "still a citizen" is No. */
+const SPOUSE_MIGRATION_GROUP = "Migration and Additional Details";
+const SPOUSE_DETAILS_ID = "protection-spouse-partner-details";
+
+export function enrichProtectionSpouseDetailsPage(page) {
+  if (page.route !== PROTECTION_SPOUSE_DETAILS_ROUTE) return page;
+  let questions = page.questions.map((question) => {
+    if (question.answerKey !== "citizenships") return question;
+    return {
+      ...question,
+      validation: {
+        rules: [
+          { id: "requiredWhenEquals", field: "date_ceased_day", config: { field: "still_citizen", value: "no", message: "Date ceased is required" } },
+          { id: "requiredWhenEquals", field: "reason_ceased", config: { field: "still_citizen", value: "no", message: "Reason is required" } },
+        ],
+      },
+    };
+  });
+  if (!questions.some((question) => question.answerKey === "intending_to_migrate")) {
+    const yesNoOptions = [{ value: "Yes", label: "Yes" }, { value: "No", label: "No" }];
+    const migrateLabel = "Is your Spouse/Partner intending to migrate/travel to Australia as part of this application?";
+    questions = [
+      ...questions,
+      {
+        id: `${SPOUSE_DETAILS_ID}-intending_to_migrate`,
+        answerKey: "intending_to_migrate",
+        label: migrateLabel,
+        type: "radio",
+        required: false,
+        options: yesNoOptions,
+        metadata: { group: SPOUSE_MIGRATION_GROUP, originalLabel: migrateLabel, originalOptions: clone(yesNoOptions) },
+      },
+      {
+        id: `${SPOUSE_DETAILS_ID}-country_of_residence`,
+        answerKey: "country_of_residence",
+        label: "Country of Current Residence",
+        type: "select",
+        required: false,
+        placeholder: "Choose Country",
+        optionsSource: "countries",
+        metadata: { group: SPOUSE_MIGRATION_GROUP, originalLabel: "Country of Current Residence", originalPlaceholder: "Choose Country", clientControl: "select" },
+      },
+    ];
+  }
+  return { ...page, questions };
+}
+
 /** Applies every Protection page enrichment in one step. */
-export const enrichProtectionDynamicPage = (page) => enrichProtectionFutureTravelPage(enrichProtectionTravelHistoryPage(page));
+export const enrichProtectionDynamicPage = (page) =>
+  enrichProtectionSpouseDetailsPage(enrichProtectionFutureTravelPage(enrichProtectionTravelHistoryPage(page)));
 
 const yes = (field) => [{ field, op: "equals", value: "yes" }];
+
+// The old spouse page filled name, gender and date of birth from the applicant list only when empty.
+const spouseProfilePrefill = [
+  ...["family_name", "given_names", "gender"].map((field) => ({ answerKey: field, source: "profile", field, mode: "whenEmpty" })),
+  { answerKey: "birth_day", source: "profile", field: "birth_day", mode: "whenEmpty", format: "dayNumber" },
+  { answerKey: "birth_month", source: "profile", field: "birth_month", mode: "whenEmpty", format: "monthNumber" },
+  { answerKey: "birth_year", source: "profile", field: "birth_year", mode: "whenEmpty" },
+];
 
 export const PROTECTION_PARITY_RULES = {
   ...sharedTemporaryWorkRules("protection"),
@@ -185,6 +245,21 @@ export const PROTECTION_PARITY_RULES = {
     fieldDefaults: { main_applicant_travel_history: { is_current_location: "no" } },
     // The old page stored plain numbers for day and month ("1" ... "12").
     dateFormats: { "*": { day: "number", month: "number" } },
+  },
+  [PROTECTION_SPOUSE_DETAILS_ROUTE]: {
+    prefill: spouseProfilePrefill,
+    // The old page showed a star on the marital date but never enforced it.
+    patches: { marital_status_date: { required: false } },
+    // Popup started on "Yes" (still a citizen).
+    fieldDefaults: { citizenships: { still_citizen: "yes" } },
+    // The old page stored day and month of birth / marital date as plain numbers, and the
+    // citizenship popup stored the month by name.
+    dateFormats: {
+      birth: { day: "number", month: "number" },
+      marital_status_date: { day: "number", month: "number" },
+      "citizenships.date_obtained": { day: "number", month: "name" },
+      "citizenships.date_ceased": { day: "number", month: "name" },
+    },
   },
   [PROTECTION_FUTURE_TRAVEL_ROUTE]: {
     // The old page started on "No", only showed the records after "Yes", and cleared them on "No".
@@ -203,5 +278,6 @@ export const PROTECTION_PARITY_RULES = {
 export const PROTECTION_CERTIFIED_ROUTES = [
   PROTECTION_TRAVEL_HISTORY_ROUTE,
   PROTECTION_FUTURE_TRAVEL_ROUTE,
+  PROTECTION_SPOUSE_DETAILS_ROUTE,
   ...sharedTemporaryWorkRoutes("protection"),
 ];

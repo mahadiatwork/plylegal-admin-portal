@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { questionnaireBuiltInTemplates } from "./questionnaireBuiltIns.js";
 import { hydrateLegacyQuestionnaireDefinition } from "./questionnaireLegacyProtection.js";
-import { PROTECTION_TRAVEL_HISTORY_ROUTE, PROTECTION_FUTURE_TRAVEL_ROUTE } from "./questionnaireBuiltInProtectionDynamic.js";
+import { PROTECTION_TRAVEL_HISTORY_ROUTE, PROTECTION_FUTURE_TRAVEL_ROUTE, PROTECTION_SPOUSE_DETAILS_ROUTE } from "./questionnaireBuiltInProtectionDynamic.js";
 import { sharedTemporaryWorkRoutes } from "./questionnaireBuiltInSharedTemporaryWork.js";
 
 const protection = questionnaireBuiltInTemplates.find((item) => item.visaType === "protection");
@@ -52,10 +52,10 @@ test("the old page's rules are kept as data", () => {
 });
 
 test("every other Protection page stays on the legacy renderer", () => {
-  const rebuilt = [PROTECTION_TRAVEL_HISTORY_ROUTE, PROTECTION_FUTURE_TRAVEL_ROUTE, ...sharedTemporaryWorkRoutes("protection")];
+  const rebuilt = [PROTECTION_TRAVEL_HISTORY_ROUTE, PROTECTION_FUTURE_TRAVEL_ROUTE, PROTECTION_SPOUSE_DETAILS_ROUTE, ...sharedTemporaryWorkRoutes("protection")];
   const others = protection.pages.filter((page) => !rebuilt.includes(page.route) && page.metadata?.renderer === "legacy");
-  assert.ok(others.length >= 18);
-  assert.equal(protection.pages.filter((page) => page.metadata?.dynamicParity === "certified").length, 10);
+  assert.ok(others.length >= 17);
+  assert.equal(protection.pages.filter((page) => page.metadata?.dynamicParity === "certified").length, 11);
 });
 
 test("a saved legacy copy is promoted without losing the owner's wording", () => {
@@ -136,4 +136,31 @@ test("a saved legacy Future Travel copy is promoted without losing the owner's w
   assert.equal(hydrated.metadata.renderer, undefined);
   assert.equal(hydrated.title, "Future travel (owner wording)");
   assert.equal(repeater(hydrated).metadata.fields[0].answerKey, "applicant_ids");
+});
+
+const spousePage = (definition) => definition.pages.find((page) => page.route === PROTECTION_SPOUSE_DETAILS_ROUTE);
+
+test("Protection spouse Details keeps the two migration questions the old page asked", () => {
+  const page = spousePage(protection);
+  assert.equal(page.metadata.renderer, undefined);
+  assert.equal(page.metadata.dynamicParity, "certified");
+  const migrate = page.questions.find((question) => question.answerKey === "intending_to_migrate");
+  assert.deepEqual(migrate.options.map((option) => option.value), ["Yes", "No"]);
+  const residence = page.questions.find((question) => question.answerKey === "country_of_residence");
+  assert.equal(residence.optionsSource, "countries");
+  const headings = page.questions.filter((question) => question.type === "heading").map((question) => question.label);
+  assert.ok(headings.includes("Migration and Additional Details"));
+});
+
+test("Protection spouse Details matches the old page's saved formats and rules", () => {
+  const page = spousePage(protection);
+  const byKey = (key) => page.questions.find((question) => question.answerKey === key);
+  assert.deepEqual(byKey("birth").metadata.dateFormat, { day: "number", month: "number" });
+  const citizenships = byKey("citizenships");
+  const field = (key) => citizenships.metadata.fields.find((item) => item.answerKey === key);
+  assert.deepEqual(field("date_obtained").metadata.dateFormat, { day: "number", month: "name" });
+  assert.equal(field("still_citizen").defaultValue, "yes");
+  assert.deepEqual(citizenships.validation.rules.map((rule) => rule.field), ["date_ceased_day", "reason_ceased"]);
+  assert.equal(byKey("marital_status_date").required, false);
+  assert.ok(page.metadata.prefill.every((rule) => rule.mode === "whenEmpty"));
 });
