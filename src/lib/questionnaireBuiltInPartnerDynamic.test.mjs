@@ -45,7 +45,7 @@ test("dates keep the old page's storage format", () => {
 });
 
 test("every other Partner page stays on the legacy renderer", () => {
-  assert.equal(partner.pages.filter((page) => page.metadata?.dynamicParity === "certified").length, 12);
+  assert.equal(partner.pages.filter((page) => page.metadata?.dynamicParity === "certified").length, 13);
   const rebuilt = [PARTNER_TRAVEL_HISTORY_ROUTE, ...sharedTemporaryWorkRoutes("partner")];
   assert.ok(partner.pages.filter((page) => !rebuilt.includes(page.route) && page.metadata?.renderer === "legacy").length >= 33);
 });
@@ -61,4 +61,14 @@ test("a saved legacy copy is promoted without losing the owner's wording", () =>
   assert.equal(hydrated.metadata.renderer, undefined);
   assert.equal(hydrated.title, "Travel history (owner wording)");
   assert.equal(repeater(hydrated).metadata.fields[0].answerKey, "applicant_ids");
+});
+
+test("Partner Main Applicant Other Names requires the Chinese code and Russian names once Yes is chosen", () => {
+  const partner = questionnaireBuiltInTemplates.find((item) => item.id === "built-in-partner");
+  const page = partner.pages.find((item) => item.route === "/intake/partner/main-applicant/other");
+  assert.equal(page.metadata.dynamicParity, "certified");
+  const byKey = Object.fromEntries(page.questions.filter((question) => question.answerKey).map((question) => [question.answerKey, question]));
+  for (const key of ["chinese_code", "patronymic_family_name", "patronymic_given_names"]) assert.equal(byKey[key].required, true, key);
+  assert.equal(byKey.prev_dobs.metadata.fields[0].type, "dateParts");
+  assert.equal(byKey.has_prev_dob.defaultValue, "no");
 });

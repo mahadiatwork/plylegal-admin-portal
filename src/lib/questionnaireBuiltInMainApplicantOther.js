@@ -13,8 +13,19 @@ const clone = (value) => JSON.parse(JSON.stringify(value));
 
 export function enrichMainApplicantOtherPage(page) {
   if (!MAIN_APPLICANT_OTHER_ROUTES.includes(page.route)) return page;
+  const partner = page.route.startsWith("/intake/partner/");
+  // The Partner page needs the Chinese code and both Russian patronymic names once "Yes" is chosen.
+  const partnerRequired = { chinese_code: "", patronymic_family_name: "Enter Family Name", patronymic_given_names: "Enter Given Names" };
   const questions = page.questions.map((question) => {
     const base = { ...question, metadata: { ...question.metadata, group: GROUP } };
+    if (partner && question.answerKey in partnerRequired) {
+      const placeholder = partnerRequired[question.answerKey];
+      return {
+        ...base,
+        required: true,
+        ...(placeholder ? { placeholder, metadata: { ...base.metadata, originalPlaceholder: placeholder } } : {}),
+      };
+    }
     if (question.answerKey === "other_names") {
       // The popup asks for the name, the reason and "use this name", then the evidence section.
       const fields = (question.metadata?.fields || []).map((field) => {
@@ -53,7 +64,7 @@ export function enrichMainApplicantOtherPage(page) {
       };
       const presentation = {
         ...(question.metadata?.presentation || {}),
-        emptyMessage: "No previous birth dates added",
+        emptyMessage: partner ? "No previous dates of birth added" : "No previous birth dates added",
         columns: [{ key: "date_of_birth", label: "Date of Birth", format: "groupedDate" }],
       };
       return {
