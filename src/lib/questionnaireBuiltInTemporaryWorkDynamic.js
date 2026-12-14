@@ -218,13 +218,15 @@ const TEMPORARY_WORK_482_CONTENT_ROUTES = [
 
 // 186 renders the same client source pages as 482. These are the pages whose questions are
 // identical in both questionnaires (same answer keys, types, required flags and choices), so the
-// 482 rules apply unchanged. Pages where 186 differs (identity, contact details, spouse, child
-// details/identity and employment) are certified one at a time after their differences are checked.
+// 482 rules apply unchanged. Pages where 186 genuinely differs (employment, which has an extra
+// "visa held" field and a 10-year history) and the two 186-only spouse pages (education and
+// language) are certified one at a time after their differences are checked.
 // The Client Portal parity suite must pass for the 186 context before this is merged to live.
 const TEMPORARY_WORK_186_CONTENT_ROUTES = [
+  "main-applicant/details", "main-applicant/identity", "main-applicant/contact-details",
   "main-applicant/other", "main-applicant/education", "main-applicant/skills", "main-applicant/language",
-  "spouse-partner/other-details",
-  "children/child-profile/other", "children/child-profile/custody",
+  "spouse-partner/details", "spouse-partner/identity", "spouse-partner/other-details",
+  "children/child-profile/details", "children/child-profile/identity", "children/child-profile/other", "children/child-profile/custody",
   "non-migrating/member-profile/details", "non-migrating/member-profile/passport", "non-migrating/member-profile/identity",
   "non-migrating/member-profile/other-names", "non-migrating/member-profile/citizenship", "non-migrating/member-profile/health",
   "all-applicants/visas", "all-applicants/travel-history", "all-applicants/countries-of-residence", "all-applicants/health",

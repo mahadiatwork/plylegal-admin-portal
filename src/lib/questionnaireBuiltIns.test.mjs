@@ -287,7 +287,7 @@ test('schema backed records reject unsafe nested keys before persistence', () =>
 
 test('copy edits cannot give the same ambiguous static label conflicting wording', () => {
   const template = structuredClone(questionnaireBuiltInTemplates.find(definition => definition.id === 'built-in-temporary-work-186'));
-  const page = template.pages.find(page => page.route.endsWith('/main-applicant/contact-details'));
+  const page = template.pages.find(page => page.route.endsWith('/non-migrating'));
   const seen = new Map();
   let duplicate;
   const visit = questions => questions.forEach(question => {
