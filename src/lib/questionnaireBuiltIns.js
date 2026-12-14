@@ -14,7 +14,7 @@ import { applyQuestionnaireBuiltInPartnerEnrichment, finalizePartnerEnrichment, 
 import { getQuestionnaireWorkflowPages } from './questionnaireWorkflowPages.js';
 import { applyDynamicParity } from './questionnaireDynamicParity.js';
 import { TEMPORARY_WORK_CERTIFIED_ROUTES, TEMPORARY_WORK_PARITY_RULES } from './questionnaireBuiltInTemporaryWorkDynamic.js';
-import { PROTECTION_CERTIFIED_ROUTES, PROTECTION_PARITY_RULES, enrichProtectionTravelHistoryPage } from './questionnaireBuiltInProtectionDynamic.js';
+import { PROTECTION_CERTIFIED_ROUTES, PROTECTION_PARITY_RULES, enrichProtectionDynamicPage } from './questionnaireBuiltInProtectionDynamic.js';
 import { PARTNER_CERTIFIED_ROUTES, PARTNER_PARITY_RULES, enrichPartnerTravelHistoryPage } from './questionnaireBuiltInPartnerDynamic.js';
 
 export const QUESTIONNAIRE_LEGACY_CATALOG_VERSION = 7;
@@ -135,7 +135,7 @@ function builtInDefinition(visaType, visaContext, title) {
     page.questions.forEach(preserveDisplayBaseline);
   });
   if (visaType === 'protection') {
-    pages = applyDynamicParity(pages.map(enrichProtectionTravelHistoryPage), {
+    pages = applyDynamicParity(pages.map(enrichProtectionDynamicPage), {
       rulesByRoute: PROTECTION_PARITY_RULES,
       certifiedRoutes: PROTECTION_CERTIFIED_ROUTES,
     });

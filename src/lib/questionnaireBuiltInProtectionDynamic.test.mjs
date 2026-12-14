@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { questionnaireBuiltInTemplates } from "./questionnaireBuiltIns.js";
 import { hydrateLegacyQuestionnaireDefinition } from "./questionnaireLegacyProtection.js";
-import { PROTECTION_TRAVEL_HISTORY_ROUTE } from "./questionnaireBuiltInProtectionDynamic.js";
+import { PROTECTION_TRAVEL_HISTORY_ROUTE, PROTECTION_FUTURE_TRAVEL_ROUTE } from "./questionnaireBuiltInProtectionDynamic.js";
 
 const protection = questionnaireBuiltInTemplates.find((item) => item.visaType === "protection");
 const travelPage = (definition) => definition.pages.find((page) => page.route === PROTECTION_TRAVEL_HISTORY_ROUTE);
@@ -51,9 +51,10 @@ test("the old page's rules are kept as data", () => {
 });
 
 test("every other Protection page stays on the legacy renderer", () => {
-  const others = protection.pages.filter((page) => page.route !== PROTECTION_TRAVEL_HISTORY_ROUTE && page.metadata?.renderer === "legacy");
+  const rebuilt = [PROTECTION_TRAVEL_HISTORY_ROUTE, PROTECTION_FUTURE_TRAVEL_ROUTE];
+  const others = protection.pages.filter((page) => !rebuilt.includes(page.route) && page.metadata?.renderer === "legacy");
   assert.ok(others.length >= 25);
-  assert.equal(protection.pages.filter((page) => page.metadata?.dynamicParity === "certified").length, 1);
+  assert.equal(protection.pages.filter((page) => page.metadata?.dynamicParity === "certified").length, 2);
 });
 
 test("a saved legacy copy is promoted without losing the owner's wording", () => {
@@ -73,4 +74,65 @@ test("482 and 186 are untouched", () => {
   const roundTrip = questionnaireBuiltInTemplates.filter((item) => item.visaType === "temporary-work");
   assert.equal(roundTrip.length, 2);
   assert.ok(roundTrip.every((item) => item.pages.every((page) => page.route.startsWith("/intake/temporary-work"))));
+});
+
+const futurePage = (definition) => definition.pages.find((page) => page.route === PROTECTION_FUTURE_TRAVEL_ROUTE);
+
+test("Protection Future Travel is promoted and records can cover several applicants", () => {
+  const page = futurePage(protection);
+  assert.equal(page.metadata.renderer, undefined);
+  assert.equal(page.metadata.dynamicParity, "certified");
+  const fields = repeater(page).metadata.fields;
+  assert.equal(fields[0].answerKey, "applicant_ids");
+  assert.equal(fields[0].optionsSource, "applicantIds");
+  assert.equal(fields[0].metadata.collection, "multi-select-array");
+});
+
+test("Future Travel keeps its saved answer keys and storage path", () => {
+  const page = futurePage(protection);
+  assert.equal(page.metadata.storagePath, "protection_future_travel");
+  assert.equal(page.questions[0].answerKey, "has_future_travel");
+  assert.equal(repeater(page).answerKey, "main_applicant_future_travel");
+  const keys = repeater(page).metadata.fields.map((field) => field.answerKey);
+  for (const key of ["travel_start_date", "departure_country", "departure_city", "flight_vessel_number", "intended_arrival_date", "arrival_country", "arrival_city", "reason_for_travel", "other_reason_details"]) {
+    assert.ok(keys.includes(key), `${key} must still exist`);
+  }
+});
+
+test("Future Travel wording has no missing names or stray asterisks", () => {
+  const page = futurePage(protection);
+  assert.equal(page.questions[0].label, "Does any applicant have any proposed or booked travel to any country?");
+  const fields = repeater(page).metadata.fields;
+  assert.ok(fields.every((field) => !/\*\s*$/.test(field.label)));
+  const byKey = Object.fromEntries(fields.map((field) => [field.answerKey, field]));
+  assert.equal(byKey.departure_country.label, "Country departing from");
+  assert.equal(byKey.arrival_country.label, "Country arriving in");
+  assert.equal(byKey.travel_start_date.metadata.fieldGroup.label, "Travel Start Date");
+});
+
+test("Future Travel keeps the old page's rules as data", () => {
+  const page = futurePage(protection);
+  assert.equal(page.questions[0].defaultValue, "no");
+  const records = repeater(page);
+  assert.deepEqual(records.visibleIf, [{ field: "has_future_travel", op: "equals", value: "yes" }]);
+  assert.equal(records.clearWhenHidden, true);
+  const other = records.metadata.fields.find((field) => field.answerKey === "other_reason_details");
+  assert.deepEqual(other.visibleIf, [{ field: "reason_for_travel", op: "equals", value: "Other" }]);
+  assert.deepEqual(records.validation.rules.map((rule) => rule.id), ["dateToNotBeforeDateFrom"]);
+  assert.equal(records.validation.rules[0].config.fromField, "travel_start_date_day");
+  const start = records.metadata.fields.find((field) => field.answerKey === "travel_start_date");
+  assert.deepEqual(start.metadata.dateFormat, { day: "number", month: "number" });
+});
+
+test("a saved legacy Future Travel copy is promoted without losing the owner's wording", () => {
+  const saved = structuredClone(protection);
+  const page = futurePage(saved);
+  page.metadata = { ...page.metadata, renderer: "legacy" };
+  delete page.metadata.dynamicParity;
+  page.title = "Future travel (owner wording)";
+  repeater(page).metadata.fields = repeater(page).metadata.fields.filter((field) => field.answerKey !== "applicant_ids");
+  const hydrated = futurePage(hydrateLegacyQuestionnaireDefinition(saved));
+  assert.equal(hydrated.metadata.renderer, undefined);
+  assert.equal(hydrated.title, "Future travel (owner wording)");
+  assert.equal(repeater(hydrated).metadata.fields[0].answerKey, "applicant_ids");
 });
