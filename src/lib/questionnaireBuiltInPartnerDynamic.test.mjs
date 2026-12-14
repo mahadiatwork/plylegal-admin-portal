@@ -45,9 +45,9 @@ test("dates keep the old page's storage format", () => {
 });
 
 test("every other Partner page stays on the legacy renderer", () => {
-  assert.equal(partner.pages.filter((page) => page.metadata?.dynamicParity === "certified").length, 14);
+  assert.equal(partner.pages.filter((page) => page.metadata?.dynamicParity === "certified").length, 15);
   const rebuilt = [PARTNER_TRAVEL_HISTORY_ROUTE, ...sharedTemporaryWorkRoutes("partner")];
-  assert.ok(partner.pages.filter((page) => !rebuilt.includes(page.route) && page.metadata?.renderer === "legacy").length >= 32);
+  assert.ok(partner.pages.filter((page) => !rebuilt.includes(page.route) && page.metadata?.renderer === "legacy").length >= 31);
 });
 
 test("a saved legacy copy is promoted without losing the owner's wording", () => {
@@ -87,4 +87,19 @@ test("Partner Main Applicant Education has correct date labels, institution sect
   assert.equal(fields.date_to.required, false);
   assert.equal(fields.institution_name.metadata.group, "Institution Details");
   assert.equal(byKey.education_history.metadata.presentation.columns[3].format, "yearFromDateParts");
+});
+
+test("Partner Main Applicant Language starts on No, with the old list headings and test date formats", () => {
+  const partner = questionnaireBuiltInTemplates.find((item) => item.id === "built-in-partner");
+  const page = partner.pages.find((item) => item.route === "/intake/partner/main-applicant/language");
+  assert.equal(page.metadata.dynamicParity, "certified");
+  const byKey = Object.fromEntries(page.questions.filter((question) => question.answerKey).map((question) => [question.answerKey, question]));
+  for (const key of ["is_english_main_language", "has_english_test", "studied_in_english"]) assert.equal(byKey[key].defaultValue, "no", key);
+  assert.equal(byKey.languages.label, "Languages Used");
+  assert.equal(byKey.english_tests.label, "English Test Results");
+  assert.deepEqual(byKey.languages.visibleIf, [{ field: "is_english_main_language", op: "equals", value: "no" }]);
+  const date = byKey.english_tests.metadata.fields.find((field) => field.answerKey === "date");
+  assert.deepEqual(date.metadata.dateFormat, { day: "padded", month: "name" });
+  const proficiency = byKey.languages.metadata.fields.find((field) => field.answerKey === "proficiency");
+  assert.deepEqual(proficiency.options.map((option) => option.value), ["Basic", "Intermediate", "Proficient", "Fluent/Native"]);
 });

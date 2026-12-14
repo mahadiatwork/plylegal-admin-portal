@@ -20,6 +20,48 @@ export const PARTNER_TRAVEL_HISTORY_ROUTE = `${PA}/all-applicants/travel-history
 
 const clone = (value) => JSON.parse(JSON.stringify(value));
 
+export const PARTNER_LANGUAGE_ROUTE = `${PA}/main-applicant/language`;
+
+/** Partner Main Applicant Language: the saved definition used the question text as the heading of both lists. */
+export function enrichPartnerLanguagePage(page) {
+  if (page.route !== PARTNER_LANGUAGE_ROUTE) return page;
+  const lists = {
+    languages: {
+      label: "Languages Used",
+      columns: [
+        { key: "language", label: "Language" },
+        { key: "proficiency", label: "Proficiency" },
+        { key: "is_main_language", label: "Main Language?", format: "yesNoLabel" },
+      ],
+    },
+    english_tests: {
+      label: "English Test Results",
+      columns: [
+        { key: "date", label: "Date", format: "groupedDate" },
+        { key: "test_type", label: "Test Type" },
+        { key: "location", label: "Location" },
+        { key: "reference_number", label: "Reference Number" },
+        { key: "overall_score", label: "Overall Score" },
+      ],
+    },
+  };
+  const questions = page.questions.map((question) => {
+    const list = lists[question.answerKey];
+    if (question.answerKey === "studied_in_english_details") {
+      const placeholder = "e.g. University of Melbourne \u2013 Bachelor of Commerce, 2018\u20132021";
+      return { ...question, placeholder, metadata: { ...question.metadata, originalPlaceholder: placeholder } };
+    }
+    if (!list) return question;
+    const presentation = { ...(question.metadata?.presentation || {}), columns: list.columns };
+    return {
+      ...question,
+      label: list.label,
+      metadata: { ...question.metadata, originalLabel: list.label, presentation, originalPresentation: clone(presentation) },
+    };
+  });
+  return { ...page, questions };
+}
+
 export const PARTNER_EDUCATION_ROUTE = `${PA}/main-applicant/education`;
 
 /** Partner Main Applicant Education: the saved definition had the wrong label on both date fields. */
@@ -123,6 +165,13 @@ export function enrichPartnerTravelHistoryPage(page) {
 export const PARTNER_PARITY_RULES = {
   ...sharedTemporaryWorkRules("partner"),
   [`${PA}/main-applicant/other`]: mainApplicantOtherRules,
+  [PARTNER_LANGUAGE_ROUTE]: {
+    // The old page started every question on "No", including "main language" in the popup.
+    defaults: { is_english_main_language: "no", has_english_test: "no", studied_in_english: "no" },
+    fieldDefaults: { languages: { is_main_language: "no" } },
+    // English test dates were stored as "01" and a month name ("January").
+    dateFormats: { "*": { day: "padded", month: "name" } },
+  },
   [PARTNER_EDUCATION_ROUTE]: {
     // The old page started on "No" until the client answered.
     defaults: { has_secondary_education: "no" },
@@ -137,7 +186,7 @@ export const PARTNER_PARITY_RULES = {
 };
 
 /** Applies every Partner page enrichment in one step. */
-export const enrichPartnerDynamicPage = (page) => enrichPartnerEducationPage(enrichMainApplicantOtherPage(enrichSharedTemporaryWorkPage(enrichPartnerTravelHistoryPage(page))));
+export const enrichPartnerDynamicPage = (page) => enrichPartnerLanguagePage(enrichPartnerEducationPage(enrichMainApplicantOtherPage(enrichSharedTemporaryWorkPage(enrichPartnerTravelHistoryPage(page)))));
 
 /** Routes whose dynamic rendering passed the Client Portal parity suite. */
-export const PARTNER_CERTIFIED_ROUTES = [PARTNER_TRAVEL_HISTORY_ROUTE, `${PA}/main-applicant/other`, PARTNER_EDUCATION_ROUTE, ...sharedTemporaryWorkRoutes("partner")];
+export const PARTNER_CERTIFIED_ROUTES = [PARTNER_TRAVEL_HISTORY_ROUTE, `${PA}/main-applicant/other`, PARTNER_EDUCATION_ROUTE, PARTNER_LANGUAGE_ROUTE, ...sharedTemporaryWorkRoutes("partner")];
