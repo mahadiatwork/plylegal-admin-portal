@@ -46,9 +46,9 @@ test("dates keep the old page's storage format", () => {
 });
 
 test("every other Partner page stays on the legacy renderer", () => {
-  assert.equal(partner.pages.filter((page) => page.metadata?.dynamicParity === "certified").length, 23);
+  assert.equal(partner.pages.filter((page) => page.metadata?.dynamicParity === "certified").length, 24);
   const rebuilt = [PARTNER_TRAVEL_HISTORY_ROUTE, ...sharedTemporaryWorkRoutes("partner")];
-  assert.ok(partner.pages.filter((page) => !rebuilt.includes(page.route) && page.metadata?.renderer === "legacy").length >= 23);
+  assert.ok(partner.pages.filter((page) => !rebuilt.includes(page.route) && page.metadata?.renderer === "legacy").length >= 22);
 });
 
 test("a saved legacy copy is promoted without losing the owner's wording", () => {
@@ -211,4 +211,17 @@ test("partner future addresses keep the gate, saved-address choice, new-address 
   assert.equal(fieldOf("date_from").metadata.storageOnly, undefined);
   assert.equal(fieldOf("date_from").maxYear, new Date().getFullYear() + 20);
   assert.equal(list.metadata.validation.rules.filter((rule) => rule.id === "requiredWhenEquals").length, 3);
+});
+
+test("partner future travel keeps the old sections, required answers and table", () => {
+  const page = partner.pages.find((item) => item.route === "/intake/partner/all-applicants/future-travel");
+  assert.equal(page.metadata.dynamicParity, "certified");
+  const list = page.questions.find((q) => q.answerKey === "future_travel");
+  assert.equal(list.label, "Proposed or Booked Travel");
+  assert.deepEqual(list.metadata.presentation.columns.map((c) => c.label), ["Route", "Departure Date", "Reason"]);
+  const fieldOf = (name) => list.metadata.fields.find((f) => f.answerKey === name);
+  assert.equal(fieldOf("departure_date").required, true);
+  assert.equal(fieldOf("flight_number").required, false);
+  assert.equal(fieldOf("departure_date").metadata.group, "Departure Details");
+  assert.equal(fieldOf("arrival_date").metadata.group, "Arrival Details");
 });

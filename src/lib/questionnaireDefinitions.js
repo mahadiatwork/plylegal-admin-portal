@@ -63,6 +63,8 @@ export const QUESTIONNAIRE_ROW_FORMATTERS = [
   "shortDateOrOngoing",
   "addressLine",
   "rowNumber",
+  "travelRoute",
+  "slashDate",
   "yesNoBoolean",
   // Protection-named aliases remain supported for already-saved definitions.
   "protectionDate",
