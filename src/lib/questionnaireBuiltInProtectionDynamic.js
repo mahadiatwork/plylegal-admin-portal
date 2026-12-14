@@ -1,3 +1,4 @@
+import { CHILD_IDENTITY_ROUTES, enrichChildIdentityPage, childIdentityRules } from "./questionnaireBuiltInChildIdentity.js";
 /* Protection Visa (866): dynamic-renderer parity rules and certified routes.
  *
  * Data only - the mechanism lives in questionnaireDynamicParity.js.
@@ -229,7 +230,7 @@ export function enrichProtectionSpouseDetailsPage(page) {
 
 /** Applies every Protection page enrichment in one step. */
 export const enrichProtectionDynamicPage = (page) =>
-  enrichProtectionEmploymentPage(enrichProtectionEducationPage(enrichProtectionFamilyPage(enrichChildDetailsPage(enrichMainApplicantOtherPage(enrichSharedTemporaryWorkPage(enrichProtectionSpouseDetailsPage(enrichProtectionFutureTravelPage(enrichProtectionTravelHistoryPage(page)))))))));
+  enrichChildIdentityPage(enrichProtectionEmploymentPage(enrichProtectionEducationPage(enrichProtectionFamilyPage(enrichChildDetailsPage(enrichMainApplicantOtherPage(enrichSharedTemporaryWorkPage(enrichProtectionSpouseDetailsPage(enrichProtectionFutureTravelPage(enrichProtectionTravelHistoryPage(page))))))))));
 
 const yes = (field) => [{ field, op: "equals", value: "yes" }];
 
@@ -248,6 +249,7 @@ export const PROTECTION_PARITY_RULES = {
   [PROTECTION_FAMILY_ROUTE]: protectionFamilyRules,
   [PROTECTION_EDUCATION_ROUTE]: protectionEducationRules,
   [PROTECTION_EMPLOYMENT_ROUTE]: protectionEmploymentRules,
+  [CHILD_IDENTITY_ROUTES[0]]: childIdentityRules,
   [PROTECTION_TRAVEL_HISTORY_ROUTE]: {
     // The old page always saved has_travel_history = "yes" and never asked the question.
     defaults: { has_travel_history: "yes" },
@@ -291,6 +293,7 @@ export const PROTECTION_CERTIFIED_ROUTES = [
   PROTECTION_FAMILY_ROUTE,
   PROTECTION_EDUCATION_ROUTE,
   PROTECTION_EMPLOYMENT_ROUTE,
+  CHILD_IDENTITY_ROUTES[0],
   PROTECTION_TRAVEL_HISTORY_ROUTE,
   PROTECTION_FUTURE_TRAVEL_ROUTE,
   PROTECTION_SPOUSE_DETAILS_ROUTE,

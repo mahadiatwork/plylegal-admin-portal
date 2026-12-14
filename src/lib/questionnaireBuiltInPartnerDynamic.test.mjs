@@ -46,9 +46,9 @@ test("dates keep the old page's storage format", () => {
 });
 
 test("every other Partner page stays on the legacy renderer", () => {
-  assert.equal(partner.pages.filter((page) => page.metadata?.dynamicParity === "certified").length, 18);
+  assert.equal(partner.pages.filter((page) => page.metadata?.dynamicParity === "certified").length, 19);
   const rebuilt = [PARTNER_TRAVEL_HISTORY_ROUTE, ...sharedTemporaryWorkRoutes("partner")];
-  assert.ok(partner.pages.filter((page) => !rebuilt.includes(page.route) && page.metadata?.renderer === "legacy").length >= 28);
+  assert.ok(partner.pages.filter((page) => !rebuilt.includes(page.route) && page.metadata?.renderer === "legacy").length >= 27);
 });
 
 test("a saved legacy copy is promoted without losing the owner's wording", () => {
@@ -147,4 +147,20 @@ test("Partner Employment keeps the old rules, starts on No and uses the old date
   const history = byKey.employment_history;
   assert.ok(history.metadata.fields.filter((field) => field.type === "dateParts").every((field) => field.yearRange === 130));
   assert.ok(history.metadata.validation.rules.some((rule) => rule.id === "requiredWhenStatusIn" && rule.field === "position"));
+});
+
+test("Partner Child Identity keeps the old columns, defaults and shows custody only for children under 18", () => {
+  const page = partner.pages.find((item) => item.route === "/intake/partner/children/child-profile/identity");
+  assert.equal(page.metadata.dynamicParity, "certified");
+  assert.equal(page.metadata.renderer, undefined);
+  const byKey = Object.fromEntries(page.questions.filter((question) => question.answerKey).map((question) => [question.answerKey, question]));
+  assert.equal(byKey.has_passport.defaultValue, "no");
+  assert.equal(byKey.has_national_id.defaultValue, "no");
+  assert.equal(byKey.has_sole_custody.defaultValue, "yes");
+  assert.deepEqual(byKey.passports.metadata.presentation.columns.map((column) => column.key), ["document_number", "name", "nationality", "date_issued", "document_status"]);
+  assert.equal(byKey.passports.label, "Passports/Travel Documents");
+  assert.equal(byKey.other_identity_documents.metadata.presentation.addLabel, "Add document");
+  assert.equal(byKey.has_sole_custody.metadata.requiresUnder18, true);
+  assert.equal(byKey.custody_order_details.metadata.requiresUnder18, true);
+  assert.ok(page.questions.some((question) => question.type === "heading" && question.label === "Child custody details"));
 });

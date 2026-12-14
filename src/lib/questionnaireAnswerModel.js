@@ -157,7 +157,25 @@ function getProfiles(draft, visaType) {
   return profiles;
 }
 
+const AGE_MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
+
+// Age of the profile in whole years, or null when its date of birth is missing (same rule as the client portal).
+function profileAge(draft, profileId, today = new Date()) {
+  const profile = (draft?.profiles || []).find((person) => String(person?.id) === String(profileId));
+  if (!profile) return null;
+  const details = draft?.profiles_data?.[String(profile.id)]?.details || {};
+  const pick = (...keys) => keys.map((key) => profile[key] ?? details[key]).find((value) => value !== undefined && value !== null && String(value).trim() !== "");
+  const day = Number(pick("date_of_birth_day", "birth_day"));
+  const year = Number(pick("date_of_birth_year", "birth_year"));
+  const monthValue = pick("date_of_birth_month", "birth_month");
+  let month = AGE_MONTHS.indexOf(String(monthValue));
+  if (month === -1 && /^\d+$/.test(String(monthValue ?? ""))) month = Number(monthValue) - 1;
+  if (!day || !year || month < 0 || month > 11) return null;
+  return today.getFullYear() - year - (today.getMonth() < month || (today.getMonth() === month && today.getDate() < day) ? 1 : 0);
+}
+
 function expandPage(page, profileId, draft = {}) {
+  const age = profileAge(draft, profileId);
   function expandRoute(value) {
     return String(value || "")
       .replace(/(\/(?:children|non-migrating)\/)[^/]+(?=\/)/, (_, prefix) => `${prefix}${profileId}`);
@@ -166,7 +184,7 @@ function expandPage(page, profileId, draft = {}) {
     ...page,
     route: expandRoute(page.route),
     ...(page.completionKey ? { completionKey: expandRoute(page.completionKey) } : {}),
-    questions: (page.questions || []).filter((question) => !question.metadata?.requiresSpouse || (draft.profiles || []).some((person) => roleForProfile(person) === "spouse")).map((question) => {
+    questions: (page.questions || []).filter((question) => !question.metadata?.requiresSpouse || (draft.profiles || []).some((person) => roleForProfile(person) === "spouse")).filter((question) => !question.metadata?.requiresUnder18 || (age !== null && age < 18)).map((question) => {
       if (!question.metadata?.labelTemplate) return question;
       const label = question.label === question.metadata?.originalLabel ? question.metadata.labelTemplate : question.label;
       if (!label?.includes("{spouseName}")) return question;
