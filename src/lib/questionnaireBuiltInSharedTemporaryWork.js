@@ -26,7 +26,7 @@ export const SHARED_WITH_TEMPORARY_WORK_SUFFIXES = [
 ];
 
 /* Where the Protection/Partner copy of a page differs from the 482 page, the difference is applied here.
- * Other Names popup: 482 picks the issuing country from a list, but the Protection and Partner
+ * Other Names list: shown only after "Yes". Other Names popup: 482 picks the issuing country from a list, but the Protection and Partner
  * pages have always used a free-text box, so older answers may not match any country in the list. */
 export function enrichSharedTemporaryWorkPage(page) {
   if (!/^\/intake\/(protection|partner)\/spouse-partner\/other-details$/.test(page.route)) return page;
@@ -39,7 +39,12 @@ export function enrichSharedTemporaryWorkPage(page) {
         const { optionsSource, ...rest } = field;
         return { ...rest, type: "text" };
       });
-      return { ...question, metadata: { ...question.metadata, fields } };
+      // The list is only shown after "Yes", as on the 482 page.
+      return {
+        ...question,
+        visibleIf: [{ field: "has_other_names", op: "equals", value: "yes" }],
+        metadata: { ...question.metadata, fields },
+      };
     }),
   };
 }

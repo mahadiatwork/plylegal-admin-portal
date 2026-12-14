@@ -190,3 +190,11 @@ test("Protection and Partner child Other Names and Custody are the same pages as
     }
   }
 });
+
+test("Protection and Partner spouse Other Names list is only shown after the client answers Yes", () => {
+  for (const template of questionnaireBuiltInTemplates.filter((item) => ["protection", "partner"].includes(item.visaType))) {
+    const page = template.pages.find((item) => item.route.endsWith("/spouse-partner/other-details"));
+    const list = page.questions.find((question) => question.answerKey === "other_names");
+    assert.deepEqual(list.visibleIf, [{ field: "has_other_names", op: "equals", value: "yes" }]);
+  }
+});
