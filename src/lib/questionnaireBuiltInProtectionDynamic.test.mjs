@@ -55,8 +55,8 @@ test("the old page's rules are kept as data", () => {
 test("every other Protection page stays on the legacy renderer", () => {
   const rebuilt = [PROTECTION_TRAVEL_HISTORY_ROUTE, PROTECTION_FUTURE_TRAVEL_ROUTE, PROTECTION_SPOUSE_DETAILS_ROUTE, ...sharedTemporaryWorkRoutes("protection")];
   const others = protection.pages.filter((page) => !rebuilt.includes(page.route) && page.metadata?.renderer === "legacy");
-  assert.ok(others.length >= 14);
-  assert.equal(protection.pages.filter((page) => page.metadata?.dynamicParity === "certified").length, 18);
+  assert.ok(others.length >= 12);
+  assert.equal(protection.pages.filter((page) => page.metadata?.dynamicParity === "certified").length, 19);
 });
 
 test("a saved legacy copy is promoted without losing the owner's wording", () => {
@@ -277,4 +277,20 @@ test("Protection Education lists the education history, requires Primary and Sec
   assert.deepEqual(ruleIds, ["datePartsAllOrNone", "dateToNotBeforeDateFrom", "rowsMustInclude"]);
   assert.deepEqual(history.metadata.validation.rules[2].config.values, ["Primary", "Secondary"]);
   assert.equal(getQuestionnaireDefinitionIssues(protection).filter((issue) => /rowsMustInclude/.test(issue)).length, 0);
+});
+
+test("Protection Employment keeps its employment rules, starts on No and uses the old date formats", () => {
+  const page = protection.pages.find((item) => item.route === "/intake/protection/main-applicant/employment");
+  assert.equal(page.metadata.dynamicParity, "certified");
+  assert.equal(page.metadata.renderer, undefined);
+  const byKey = Object.fromEntries(page.questions.filter((question) => question.answerKey).map((question) => [question.answerKey, question]));
+  assert.equal(byKey.is_currently_employed.defaultValue, "no");
+  assert.equal(byKey.current_start_date.yearRange, 130);
+  assert.deepEqual(byKey.current_start_date.metadata.dateFormat, { day: "padded", month: "name" });
+  const history = byKey.employment_history;
+  const dates = history.metadata.fields.filter((field) => field.type === "dateParts");
+  assert.ok(dates.length === 2 && dates.every((field) => field.yearRange === 130));
+  assert.ok(history.metadata.validation.rules.some((rule) => rule.id === "continuousHistoryCoverage"));
+  assert.equal(history.metadata.validation.rules.filter((rule) => rule.id === "requiredWhenStatusIn").length, 3);
+  assert.match(history.label, /\{mainApplicantName\}/);
 });

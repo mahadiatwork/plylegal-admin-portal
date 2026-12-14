@@ -13,6 +13,7 @@
  *   plylegal-client-portal/e2e/questionnaire-dynamic-parity.spec.js
  */
 
+import { enrichProtectionEmploymentPage, PROTECTION_EMPLOYMENT_ROUTE, protectionEmploymentRules } from "./questionnaireBuiltInProtectionEmployment.js";
 import { enrichProtectionEducationPage, PROTECTION_EDUCATION_ROUTE, protectionEducationRules } from "./questionnaireBuiltInProtectionEducation.js";
 import { enrichProtectionFamilyPage, PROTECTION_FAMILY_ROUTE, protectionFamilyRules } from "./questionnaireBuiltInFamily.js";
 import { childDetailsRules, enrichChildDetailsPage } from "./questionnaireBuiltInChildDetails.js";
@@ -228,7 +229,7 @@ export function enrichProtectionSpouseDetailsPage(page) {
 
 /** Applies every Protection page enrichment in one step. */
 export const enrichProtectionDynamicPage = (page) =>
-  enrichProtectionEducationPage(enrichProtectionFamilyPage(enrichChildDetailsPage(enrichMainApplicantOtherPage(enrichSharedTemporaryWorkPage(enrichProtectionSpouseDetailsPage(enrichProtectionFutureTravelPage(enrichProtectionTravelHistoryPage(page))))))));
+  enrichProtectionEmploymentPage(enrichProtectionEducationPage(enrichProtectionFamilyPage(enrichChildDetailsPage(enrichMainApplicantOtherPage(enrichSharedTemporaryWorkPage(enrichProtectionSpouseDetailsPage(enrichProtectionFutureTravelPage(enrichProtectionTravelHistoryPage(page)))))))));
 
 const yes = (field) => [{ field, op: "equals", value: "yes" }];
 
@@ -246,6 +247,7 @@ export const PROTECTION_PARITY_RULES = {
   "/intake/protection/children/child-profile/details": childDetailsRules,
   [PROTECTION_FAMILY_ROUTE]: protectionFamilyRules,
   [PROTECTION_EDUCATION_ROUTE]: protectionEducationRules,
+  [PROTECTION_EMPLOYMENT_ROUTE]: protectionEmploymentRules,
   [PROTECTION_TRAVEL_HISTORY_ROUTE]: {
     // The old page always saved has_travel_history = "yes" and never asked the question.
     defaults: { has_travel_history: "yes" },
@@ -288,6 +290,7 @@ export const PROTECTION_CERTIFIED_ROUTES = [
   "/intake/protection/children/child-profile/details",
   PROTECTION_FAMILY_ROUTE,
   PROTECTION_EDUCATION_ROUTE,
+  PROTECTION_EMPLOYMENT_ROUTE,
   PROTECTION_TRAVEL_HISTORY_ROUTE,
   PROTECTION_FUTURE_TRAVEL_ROUTE,
   PROTECTION_SPOUSE_DETAILS_ROUTE,
