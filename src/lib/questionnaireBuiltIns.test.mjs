@@ -242,7 +242,7 @@ test('dynamic date lists avoid false static choices and reviewed future ranges r
     'partner-family-sponsor-travel-travel_history-departure_date',
   ];
   for (const id of textDateIds) assert.equal(findTemplateQuestion(partner, id).type, 'dateParts', id);
-  assert.equal(findTemplateQuestion(partner, 'partner-children-child-profile-custody-primary_custody_details').type, 'text');
+  assert.equal(findTemplateQuestion(partner, 'partner-children-child-profile-custody-primary_custody_details').type, 'textarea');
 
   const currentYear = new Date().getFullYear();
   const passportExpiry = findTemplateQuestion(partner, 'partner-main-applicant-identity-passports-date_expiry');

@@ -55,7 +55,7 @@ test("every other Protection page stays on the legacy renderer", () => {
   const rebuilt = [PROTECTION_TRAVEL_HISTORY_ROUTE, PROTECTION_FUTURE_TRAVEL_ROUTE, PROTECTION_SPOUSE_DETAILS_ROUTE, ...sharedTemporaryWorkRoutes("protection")];
   const others = protection.pages.filter((page) => !rebuilt.includes(page.route) && page.metadata?.renderer === "legacy");
   assert.ok(others.length >= 17);
-  assert.equal(protection.pages.filter((page) => page.metadata?.dynamicParity === "certified").length, 12);
+  assert.equal(protection.pages.filter((page) => page.metadata?.dynamicParity === "certified").length, 14);
 });
 
 test("a saved legacy copy is promoted without losing the owner's wording", () => {
@@ -173,5 +173,20 @@ test("Protection and Partner spouse Other Details keep the free-text issuing cou
     assert.equal(country.type, "text");
     assert.equal(country.optionsSource, undefined);
     assert.equal(page.questions.find((question) => question.answerKey === "has_other_names").defaultValue, "no");
+  }
+});
+
+test("Protection and Partner child Other Names and Custody are the same pages as 482, saved under their own sections", () => {
+  const temporaryWork = questionnaireBuiltInTemplates.find((item) => item.id === "built-in-temporary-work-482");
+  for (const template of questionnaireBuiltInTemplates.filter((item) => ["protection", "partner"].includes(item.visaType))) {
+    for (const suffix of ["other", "custody"]) {
+      const page = template.pages.find((item) => item.route.endsWith(`/children/child-profile/${suffix}`));
+      const same = temporaryWork.pages.find((item) => item.route.endsWith(`/children/child-profile/${suffix}`));
+      assert.equal(page.metadata.dynamicParity, "certified");
+      assert.equal(page.metadata.renderer, undefined);
+      assert.ok(page.metadata.storagePath.startsWith(template.visaType), `${template.visaType} ${suffix} keeps its own storage section`);
+      assert.deepEqual(page.questions.map((question) => question.answerKey), same.questions.map((question) => question.answerKey));
+      assert.equal(page.metadata.answerLayout, same.metadata.answerLayout);
+    }
   }
 });

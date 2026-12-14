@@ -65,6 +65,39 @@ function orderTemporaryWorkPages(pages, visaContext) {
   return [...pages].sort((left, right) => (routeOrder.get(left.route) ?? Number.MAX_SAFE_INTEGER) - (routeOrder.get(right.route) ?? Number.MAX_SAFE_INTEGER));
 }
 
+// Protection and Partner pages whose Client Portal code is the same as the 482 page (apart from a link,
+// debug logging or button text). The admin copies of these pages were wrong or incomplete, so the
+// rebuilt page is the 482 page itself, with this visa's ids, route and storage section.
+const SAME_AS_482_CHILD_PAGES = ['children/child-profile/other', 'children/child-profile/custody'];
+const KEEP_FROM_TARGET_METADATA = [
+  'builtInPageId', 'storagePath', 'originalTitle', 'titleIncludesPerson', 'titleTemplate',
+  'originalDisplayTitle', 'profileSection', 'profileRole', 'originalIntroBlocks', 'legacyCatalogVersion',
+];
+
+function adoptTemporaryWorkPages(pages, visaType) {
+  let source = null;
+  return pages.map((page) => {
+    const suffix = SAME_AS_482_CHILD_PAGES.find((item) => page.route.endsWith(`/${item}`));
+    if (!suffix) return page;
+    source ||= builtInDefinition('temporary-work', '482', 'Skills in Demand Visa (482)');
+    const from = source.pages.find((item) => item.route.endsWith(`/${suffix}`));
+    if (!from) return page;
+    const renamed = JSON.parse(
+      JSON.stringify(from).replaceAll('temporary-work-', `${visaType}-`).replaceAll('temporary_work_', `${visaType}_`),
+    );
+    const metadata = { ...renamed.metadata };
+    for (const key of KEEP_FROM_TARGET_METADATA) {
+      if (page.metadata?.[key] !== undefined) metadata[key] = page.metadata[key];
+      else delete metadata[key];
+    }
+    return {
+      ...renamed,
+      id: page.id, route: page.route, title: page.title, sectionKey: page.sectionKey,
+      completionKey: page.completionKey, scope: page.scope, order: page.order, metadata,
+    };
+  });
+}
+
 function builtInDefinition(visaType, visaContext, title) {
   let sourcePages = [
     ...getQuestionnaireWorkflowPages(visaType),
@@ -139,12 +172,14 @@ function builtInDefinition(visaType, visaContext, title) {
       rulesByRoute: PROTECTION_PARITY_RULES,
       certifiedRoutes: PROTECTION_CERTIFIED_ROUTES,
     });
+    pages = adoptTemporaryWorkPages(pages, visaType);
   }
   if (visaType === 'partner') {
     pages = applyDynamicParity(pages.map(enrichPartnerDynamicPage), {
       rulesByRoute: PARTNER_PARITY_RULES,
       certifiedRoutes: PARTNER_CERTIFIED_ROUTES,
     });
+    pages = adoptTemporaryWorkPages(pages, visaType);
   }
   if (visaType === 'temporary-work') {
     pages = applyDynamicParity(pages, {
