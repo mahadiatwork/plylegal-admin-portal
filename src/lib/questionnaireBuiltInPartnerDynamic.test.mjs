@@ -46,9 +46,9 @@ test("dates keep the old page's storage format", () => {
 });
 
 test("every other Partner page stays on the legacy renderer", () => {
-  assert.equal(partner.pages.filter((page) => page.metadata?.dynamicParity === "certified").length, 17);
+  assert.equal(partner.pages.filter((page) => page.metadata?.dynamicParity === "certified").length, 18);
   const rebuilt = [PARTNER_TRAVEL_HISTORY_ROUTE, ...sharedTemporaryWorkRoutes("partner")];
-  assert.ok(partner.pages.filter((page) => !rebuilt.includes(page.route) && page.metadata?.renderer === "legacy").length >= 29);
+  assert.ok(partner.pages.filter((page) => !rebuilt.includes(page.route) && page.metadata?.renderer === "legacy").length >= 28);
 });
 
 test("a saved legacy copy is promoted without losing the owner's wording", () => {
@@ -135,4 +135,16 @@ test("Partner Family shows the guidance and table after an answer, hides child c
   const savedPage = saved.pages.find((item) => item.route === "/intake/partner/main-applicant/family");
   const savedOptions = savedPage.questions.find((question) => question.answerKey === "children").metadata.fields.find((field) => field.answerKey === "relationship").options;
   assert.deepEqual(savedOptions.find((option) => option.value === "Child").visibleIf, [{ field: "has_children", op: "notEquals", value: "No" }]);
+});
+
+test("Partner Employment keeps the old rules, starts on No and uses the old date formats", () => {
+  const page = partner.pages.find((item) => item.route === "/intake/partner/main-applicant/employment");
+  assert.equal(page.metadata.dynamicParity, "certified");
+  assert.equal(page.metadata.renderer, undefined);
+  const byKey = Object.fromEntries(page.questions.filter((question) => question.answerKey).map((question) => [question.answerKey, question]));
+  assert.equal(byKey.is_currently_employed.defaultValue, "no");
+  assert.equal(byKey.current_start_date.yearRange, 130);
+  const history = byKey.employment_history;
+  assert.ok(history.metadata.fields.filter((field) => field.type === "dateParts").every((field) => field.yearRange === 130));
+  assert.ok(history.metadata.validation.rules.some((rule) => rule.id === "requiredWhenStatusIn" && rule.field === "position"));
 });

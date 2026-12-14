@@ -12,6 +12,7 @@
  * route: plylegal-client-portal/e2e/questionnaire-dynamic-parity.spec.js
  */
 
+import { enrichPartnerEmploymentPage, PARTNER_EMPLOYMENT_ROUTE, partnerEmploymentRules } from "./questionnaireBuiltInProtectionEmployment.js";
 import { enrichPartnerFamilyPage, PARTNER_FAMILY_ROUTE, partnerFamilyRules } from "./questionnaireBuiltInPartnerFamily.js";
 import { childDetailsRules, enrichChildDetailsPage } from "./questionnaireBuiltInChildDetails.js";
 import { enrichMainApplicantOtherPage, mainApplicantOtherRules } from "./questionnaireBuiltInMainApplicantOther.js";
@@ -169,6 +170,7 @@ export const PARTNER_PARITY_RULES = {
   [`${PA}/main-applicant/other`]: mainApplicantOtherRules,
   [`${PA}/children/child-profile/details`]: childDetailsRules,
   [PARTNER_FAMILY_ROUTE]: partnerFamilyRules,
+  [PARTNER_EMPLOYMENT_ROUTE]: partnerEmploymentRules,
   [PARTNER_LANGUAGE_ROUTE]: {
     // The old page started every question on "No", including "main language" in the popup.
     defaults: { is_english_main_language: "no", has_english_test: "no", studied_in_english: "no" },
@@ -190,7 +192,7 @@ export const PARTNER_PARITY_RULES = {
 };
 
 /** Applies every Partner page enrichment in one step. */
-export const enrichPartnerDynamicPage = (page) => enrichPartnerFamilyPage(enrichChildDetailsPage(enrichPartnerLanguagePage(enrichPartnerEducationPage(enrichMainApplicantOtherPage(enrichSharedTemporaryWorkPage(enrichPartnerTravelHistoryPage(page)))))));
+export const enrichPartnerDynamicPage = (page) => enrichPartnerEmploymentPage(enrichPartnerFamilyPage(enrichChildDetailsPage(enrichPartnerLanguagePage(enrichPartnerEducationPage(enrichMainApplicantOtherPage(enrichSharedTemporaryWorkPage(enrichPartnerTravelHistoryPage(page))))))));
 
 /** Routes whose dynamic rendering passed the Client Portal parity suite. */
-export const PARTNER_CERTIFIED_ROUTES = [PARTNER_TRAVEL_HISTORY_ROUTE, `${PA}/main-applicant/other`, PARTNER_EDUCATION_ROUTE, PARTNER_LANGUAGE_ROUTE, `${PA}/children/child-profile/details`, PARTNER_FAMILY_ROUTE, ...sharedTemporaryWorkRoutes("partner")];
+export const PARTNER_CERTIFIED_ROUTES = [PARTNER_TRAVEL_HISTORY_ROUTE, `${PA}/main-applicant/other`, PARTNER_EDUCATION_ROUTE, PARTNER_LANGUAGE_ROUTE, `${PA}/children/child-profile/details`, PARTNER_FAMILY_ROUTE, PARTNER_EMPLOYMENT_ROUTE, ...sharedTemporaryWorkRoutes("partner")];

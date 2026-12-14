@@ -28,3 +28,17 @@ export const protectionEmploymentRules = {
   // The old page stored "01" ... "31" for the day and the month by name.
   dateFormats: { "*": { day: "padded", month: "name" } },
 };
+
+/*
+ * Partner "Employment" page (main applicant). The old page only asked for the history "with no gaps"
+ * in words and never checked it, so no gap rule is added here; position is still required for the
+ * working statuses, as before.
+ */
+export const PARTNER_EMPLOYMENT_ROUTE = "/intake/partner/main-applicant/employment";
+
+export function enrichPartnerEmploymentPage(page) {
+  if (page.route !== PARTNER_EMPLOYMENT_ROUTE) return page;
+  return { ...page, questions: page.questions.map(widenYears) };
+}
+
+export const partnerEmploymentRules = protectionEmploymentRules;
