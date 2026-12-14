@@ -55,8 +55,8 @@ test("the old page's rules are kept as data", () => {
 test("every other Protection page stays on the legacy renderer", () => {
   const rebuilt = [PROTECTION_TRAVEL_HISTORY_ROUTE, PROTECTION_FUTURE_TRAVEL_ROUTE, PROTECTION_SPOUSE_DETAILS_ROUTE, ...sharedTemporaryWorkRoutes("protection")];
   const others = protection.pages.filter((page) => !rebuilt.includes(page.route) && page.metadata?.renderer === "legacy");
-  assert.ok(others.length >= 9);
-  assert.equal(protection.pages.filter((page) => page.metadata?.dynamicParity === "certified").length, 23);
+  assert.ok(others.length >= 8);
+  assert.equal(protection.pages.filter((page) => page.metadata?.dynamicParity === "certified").length, 24);
 });
 
 test("a saved legacy copy is promoted without losing the owner's wording", () => {
@@ -360,4 +360,14 @@ test("protection addresses page keeps the old wording, columns and date checks",
   assert.equal(list.metadata.fields.find((f) => f.answerKey === "country").placeholder, "Choose Country");
   assert.equal(list.metadata.fields.some((f) => /\*/.test(f.label)), false);
   assert.equal(page.metadata.answerLayout, "applicantAddresses");
+});
+
+test("protection languages page keeps the old table, wording and ability check", () => {
+  const page = protection.pages.find((item) => item.route === "/intake/protection/all-applicants/languages");
+  assert.equal(page.metadata.dynamicParity, "certified");
+  assert.equal(page.metadata.answerLayout, "applicantLanguages");
+  const list = page.questions[0].metadata.fields.find((f) => f.answerKey === "languages");
+  assert.deepEqual(list.metadata.presentation.columns.map((c) => c.label), ["Preference", "Language", "Speak", "Read", "Write"]);
+  assert.equal(list.metadata.presentation.addLabel, "Add language");
+  assert.equal(list.metadata.fields.find((f) => f.answerKey === "speak").metadata.validation.rules[0].id, "atLeastOneWhenEquals");
 });

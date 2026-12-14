@@ -1517,6 +1517,8 @@ function InlinePresentationEditor({ presentation = {}, onChange, structureLocked
                 <option value="shortDate">Date as "5 Mar 2020"</option>
                 <option value="shortDateOrOngoing">Date as "5 Mar 2020", or "Ongoing" when empty</option>
                 <option value="addressLine">Whole address on one line</option>
+                <option value="rowNumber">Position in the list (1, 2, 3)</option>
+                <option value="yesNoBoolean">Ticked = Yes, not ticked = No</option>
               </select>
             </div>
           ))}
