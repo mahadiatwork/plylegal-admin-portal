@@ -679,3 +679,151 @@ export const partnerFamilySponsorPreviousSponsorshipRules = {
   defaults: { has_previous_sponsorship: "No" },
   dateFormats: { "*": { day: "number", month: "number" } },
 };
+
+/* ---------------- Travel ----------------
+ * "What is your Sponsor's current Citizenship/Visa Status in Australia?" opens the arrival date (for every
+ * status except citizen by birth) and the Australian visa list (citizen by grant, permanent resident,
+ * temporary resident). Then "Has <sponsor> visited any countries in the past 10 years?" (starts on No)
+ * with the travel list after Yes. The old pop-ups stored the month as a number. */
+export const PARTNER_FAMILY_SPONSOR_TRAVEL_ROUTE = `${FS}/travel`;
+const ARRIVAL_STATUSES = ["Australian Citizen By Grant", "Permanent Resident of Australia", "Eligible New Zealand Citizen", "Temporary Resident", "No Visa"];
+const VISA_LIST_STATUSES = ["Australian Citizen By Grant", "Permanent Resident of Australia", "Temporary Resident"];
+const visaStatusIn = (values) => [{ field: "current_visa_status", op: "in", value: values }];
+
+export function enrichPartnerFamilySponsorTravelPage(page) {
+  if (page.route !== PARTNER_FAMILY_SPONSOR_TRAVEL_ROUTE) return page;
+  const questions = [];
+  page.questions.forEach((question) => {
+    switch (question.answerKey) {
+      case "current_visa_status":
+        questions.push({ ...question, placeholder: "Choose Visa Status" });
+        break;
+      case "arrival_date":
+        questions.push({ ...relabelDateGroup(question, "Date of Arrival in Australia"), required: true, visibleIf: visaStatusIn(ARRIVAL_STATUSES) });
+        break;
+      case "australian_visas": {
+        const when = visaStatusIn(VISA_LIST_STATUSES);
+        questions.push({ ...display(`${question.id}-heading`, "heading", "Visas for {sponsorName}"), visibleIf: when });
+        questions.push({ ...display(`${question.id}-sentence`, "paragraph", "Enter details of ALL Australian Visas held by {sponsorName} (including all Temporary and Permanent Visas)"), visibleIf: when });
+        const fields = [display(`${question.id}-intro`, "paragraph", "Enter details of the Australian Visa held by your Sponsor")];
+        question.metadata.fields.forEach((field) => {
+          switch (field.answerKey) {
+            case "visa_subclass":
+              fields.push({ ...relabel(field, "Visa Subclass held by this Sponsor"), required: true, placeholder: "Choose Subclass" });
+              break;
+            case "date_applied":
+              fields.push({ ...relabelDateGroup(field, "Date Applied"), required: true });
+              break;
+            case "date_issued":
+              fields.push({ ...relabelDateGroup(field, "Date of Issue"), required: true });
+              break;
+            case "date_expired":
+              fields.push(relabelDateGroup(field, "Date of Expiry"));
+              break;
+            default:
+              fields.push(field);
+          }
+        });
+        questions.push({
+          ...question,
+          visibleIf: when,
+          metadata: {
+            ...question.metadata,
+            fields,
+            validation: { rules: [{ id: "dateToNotBeforeDateFrom", field: "date_issued_day", config: { fromField: "date_applied_day", message: "Date of Issue must not be earlier than Date Applied" } }] },
+            presentation: {
+              ...question.metadata.presentation,
+              hideLabel: true,
+              addLabel: "Add",
+              emptyMessage: "No entries added",
+              addDialogTitle: "Australian Visa",
+              editDialogTitle: "Australian Visa",
+              columns: [
+                { key: "visa_number", label: "Visa Number" },
+                { key: "date_issued", label: "Date of Issue", format: "monthDayYear" },
+                { key: "date_expired", label: "Date of Expiry", format: "monthDayYear" },
+              ],
+            },
+          },
+        });
+        break;
+      }
+      case "has_travel_history":
+        questions.push({ ...relabel(question, "Has {sponsorName} visited any countries in the past 10 years?"), type: "radio" });
+        break;
+      case "travel_history": {
+        const when = yesWhen2("has_travel_history", "Yes");
+        questions.push({ ...display(`${question.id}-heading`, "heading", "Travel History for {sponsorName}"), visibleIf: when });
+        questions.push({ ...display(`${question.id}-sentence`, "paragraph", "Enter details of your Sponsor's travel during the last 10 years"), visibleIf: when });
+        const fields = [display(`${question.id}-intro`, "paragraph", "Enter details of your Sponsor's travel")];
+        question.metadata.fields.forEach((field) => {
+          switch (field.answerKey) {
+            case "country":
+              fields.push({ ...relabel(field, "Country"), required: true, placeholder: "Choose Country" });
+              break;
+            case "is_current_location":
+              fields.push({ ...relabel(field, "Is this your Sponsor's current location?"), required: true });
+              break;
+            case "reason_for_being":
+              fields.push({ ...relabel(field, "Reason for being in this Country"), required: true, placeholder: "Choose Reason" });
+              break;
+            case "legal_status":
+              fields.push({ ...relabel(field, "Legal Status in this Country"), required: true, placeholder: "Choose Status" });
+              break;
+            case "arrival_date":
+              fields.push(relabelDateGroup(field, "Date Arrived"));
+              break;
+            case "departure_date":
+              fields.push({
+                ...relabelDateGroup(field, "Departure Date (if this is your Sponsor's current location, enter the Intended Departure Date)"),
+              });
+              break;
+            default:
+              fields.push(field);
+          }
+        });
+        questions.push({
+          ...question,
+          visibleIf: when,
+          metadata: {
+            ...question.metadata,
+            fields,
+            validation: {
+              rules: [
+                { id: "datePartsAllOrNone", field: "arrival_date_day", config: { message: "All date parts must be completed or left empty" } },
+                { id: "datePartsAllOrNone", field: "departure_date_day", config: { message: "All date parts must be completed or left empty" } },
+                { id: "requiredWhenEquals", field: "departure_date_day", config: { field: "is_current_location", value: "No", message: "Departure Date is required when this is not the current location" } },
+                { id: "dateToNotBeforeDateFrom", field: "departure_date_day", config: { fromField: "arrival_date_day", message: "Departure Date must not be earlier than Arrival Date" } },
+                { id: "minRowsWhenEquals", field: "travel_history", config: { field: "has_travel_history", value: "Yes", min: 1, message: "At least one travel history entry is required" } },
+              ],
+            },
+            presentation: {
+              ...question.metadata.presentation,
+              hideLabel: true,
+              addLabel: "Add",
+              emptyMessage: "No entries added",
+              addDialogTitle: "Travel History",
+              editDialogTitle: "Travel History",
+              columns: [
+                { key: "country", label: "Country" },
+                { key: "arrival_date", label: "Arrival Date", format: "monthDayYear" },
+                { key: "departure_date", label: "Departure Date", format: "monthDayYearOrOngoing" },
+                { key: "reason_for_being", label: "Reason for Travel" },
+              ],
+            },
+          },
+        });
+        break;
+      }
+      default:
+        questions.push(question);
+    }
+  });
+  return { ...page, questions };
+}
+
+export const partnerFamilySponsorTravelRules = {
+  defaults: { has_travel_history: "No" },
+  fieldDefaults: { travel_history: { is_current_location: "No" } },
+  dateFormats: { "*": { day: "number", month: "number" } },
+};

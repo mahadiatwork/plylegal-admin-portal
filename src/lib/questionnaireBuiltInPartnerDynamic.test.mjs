@@ -46,9 +46,9 @@ test("dates keep the old page's storage format", () => {
 });
 
 test("every other Partner page stays on the legacy renderer", () => {
-  assert.equal(partner.pages.filter((page) => page.metadata?.dynamicParity === "certified").length, 41);
+  assert.equal(partner.pages.filter((page) => page.metadata?.dynamicParity === "certified").length, 42);
   const rebuilt = [PARTNER_TRAVEL_HISTORY_ROUTE, ...sharedTemporaryWorkRoutes("partner")];
-  assert.ok(partner.pages.filter((page) => !rebuilt.includes(page.route) && page.metadata?.renderer === "legacy").length >= 5);
+  assert.ok(partner.pages.filter((page) => !rebuilt.includes(page.route) && page.metadata?.renderer === "legacy").length >= 4);
 });
 
 test("a saved legacy copy is promoted without losing the owner's wording", () => {
@@ -444,4 +444,19 @@ test("partner family sponsor previous sponsorships lets the person be picked or 
   assert.equal(field("application_date").required, true);
   assert.equal(list.metadata.presentation.columns[0].format, "sponsoredPersonName");
   assert.ok(list.metadata.fields.some((f) => f.type === "heading" && f.label === "Who was previously Sponsored?"));
+});
+
+test("partner family sponsor travel opens the arrival date and visa list by visa status", () => {
+  const page = partner.pages.find((item) => item.route === "/intake/partner/family-sponsor/travel");
+  assert.equal(page.metadata.dynamicParity, "certified");
+  const q = (key) => page.questions.find((item) => item.answerKey === key);
+  assert.equal(q("arrival_date").label, "Date of Arrival in Australia");
+  assert.equal(q("arrival_date").visibleIf[0].value.length, 5);
+  assert.equal(q("australian_visas").visibleIf[0].value.length, 3);
+  assert.equal(q("has_travel_history").type, "radio");
+  assert.deepEqual(q("travel_history").visibleIf, [{ field: "has_travel_history", op: "equals", value: "Yes" }]);
+  const fields = q("travel_history").metadata.fields;
+  assert.equal(fields.find((f) => f.answerKey === "country").required, true);
+  assert.equal(q("travel_history").metadata.presentation.columns.length, 4);
+  assert.ok(page.questions.some((item) => item.type === "heading" && item.label === "Travel History for {sponsorName}"));
 });
