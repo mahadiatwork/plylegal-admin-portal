@@ -46,9 +46,9 @@ test("dates keep the old page's storage format", () => {
 });
 
 test("every other Partner page stays on the legacy renderer", () => {
-  assert.equal(partner.pages.filter((page) => page.metadata?.dynamicParity === "certified").length, 37);
+  assert.equal(partner.pages.filter((page) => page.metadata?.dynamicParity === "certified").length, 38);
   const rebuilt = [PARTNER_TRAVEL_HISTORY_ROUTE, ...sharedTemporaryWorkRoutes("partner")];
-  assert.ok(partner.pages.filter((page) => !rebuilt.includes(page.route) && page.metadata?.renderer === "legacy").length >= 9);
+  assert.ok(partner.pages.filter((page) => !rebuilt.includes(page.route) && page.metadata?.renderer === "legacy").length >= 8);
 });
 
 test("a saved legacy copy is promoted without losing the owner's wording", () => {
@@ -392,4 +392,17 @@ test("partner family sponsor family lists the sponsor's relatives with the sente
   assert.equal(list.metadata.presentation.columns.length, 3);
   assert.ok(list.metadata.fields.some((f) => f.type === "heading" && f.label === "Personal Details"));
   assert.equal(list.metadata.fields.find((f) => f.answerKey === "relationship").label, "This person is {sponsorName}'s:");
+});
+
+test("partner family sponsor circumstances shows the employment list after Yes and job details only for working statuses", () => {
+  const page = partner.pages.find((item) => item.route === "/intake/partner/family-sponsor/circumstances");
+  assert.equal(page.metadata.dynamicParity, "certified");
+  const list = page.questions.find((q) => q.answerKey === "employment_history");
+  assert.deepEqual(list.visibleIf, [{ field: "is_in_paid_employment", op: "equals", value: "Yes" }]);
+  const field = (key) => list.metadata.fields.find((f) => f.answerKey === key);
+  assert.equal(field("status").required, true);
+  assert.equal(field("position").visibleIf[0].op, "in");
+  assert.ok(field("financial_support").visibleIf[0].value.includes("Retired"));
+  assert.equal(list.metadata.presentation.columns.length, 5);
+  assert.ok(page.questions.some((q) => q.type === "heading" && q.label === "Financial Details for {sponsorName}"));
 });

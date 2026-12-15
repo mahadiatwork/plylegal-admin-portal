@@ -336,3 +336,118 @@ export function enrichPartnerFamilySponsorFamilyPage(page) {
 export const partnerFamilySponsorFamilyRules = {
   dateFormats: { "*": { day: "number", month: "number" } },
 };
+
+/* ---------------- Circumstances ----------------
+ * "Financial Details for <sponsor>": "Is your Sponsor currently Employed in a paid position?" (starts on
+ * No) with the employment list after Yes, then "Is your Sponsor normally financially dependent on their
+ * partner's income?" (starts on No). The pop-up asks for the dates, the status, then the job and business
+ * address for working statuses, the country, and how they supported themselves for study/retired/unemployed.
+ * The old pop-up stored the month as a number. */
+export const PARTNER_FAMILY_SPONSOR_CIRCUMSTANCES_ROUTE = `${FS}/circumstances`;
+const WORKING_STATUSES = ["Employed", "Self-Employed", "Work Experience/Internships", "Unpaid Employment/Volunteer"];
+const NON_WORKING_STATUSES = ["Student", "Retired", "Unemployed"];
+const statusIn = (values) => [{ field: "status", op: "in", value: values }];
+
+export function enrichPartnerFamilySponsorCircumstancesPage(page) {
+  if (page.route !== PARTNER_FAMILY_SPONSOR_CIRCUMSTANCES_ROUTE) return page;
+  const sentence = "Enter details of your Family Sponsor's current employment status";
+  const questions = [];
+  page.questions.forEach((question) => {
+    switch (question.answerKey) {
+      case "is_in_paid_employment":
+        questions.push(display(`${page.id}-financial-heading`, "heading", "Financial Details for {sponsorName}"));
+        questions.push({ ...question, type: "radio" });
+        break;
+      case "is_financially_dependent":
+        questions.push({ ...question, type: "radio" });
+        break;
+      case "employment_history": {
+        const fields = [display(`${question.id}-intro`, "paragraph", sentence)];
+        question.metadata.fields.forEach((field) => {
+          switch (field.answerKey) {
+            case "date_from":
+              fields.push({ ...relabelDateGroup(field, "Date From"), required: true });
+              break;
+            case "date_to":
+              fields.push(relabelDateGroup(field, "Date To (leave blank if ongoing)"));
+              break;
+            case "status":
+              fields.push({ ...field, required: true, placeholder: "Choose Status" });
+              break;
+            case "position":
+              fields.push({ ...relabel(field, "Position / Occupation"), visibleIf: statusIn(WORKING_STATUSES) });
+              break;
+            case "business_name":
+              fields.push({ ...field, visibleIf: statusIn(WORKING_STATUSES) });
+              break;
+            case "business_address_street":
+              fields.push({ ...relabel(stripPlaceholder(field), "Business Address"), placeholder: "Address (including Street Number and Name)", visibleIf: statusIn(WORKING_STATUSES) });
+              break;
+            case "business_address_street_line2":
+              fields.push({ ...relabel(stripPlaceholder(field), "Street Line 2"), visibleIf: statusIn(WORKING_STATUSES) });
+              break;
+            case "business_address_suburb":
+              fields.push({ ...relabel(stripPlaceholder(field), "Suburb / Town"), visibleIf: statusIn(WORKING_STATUSES) });
+              break;
+            case "business_address_state":
+              fields.push({ ...relabel(stripPlaceholder(field), "State / Territory"), visibleIf: statusIn(WORKING_STATUSES) });
+              break;
+            case "business_address_postcode":
+              fields.push({ ...relabel(stripPlaceholder(field), "Postcode"), visibleIf: statusIn(WORKING_STATUSES) });
+              break;
+            case "country":
+              fields.push({ ...field, required: true });
+              break;
+            case "financial_support":
+              fields.push({ ...field, rows: 4, visibleIf: statusIn(NON_WORKING_STATUSES) });
+              break;
+            default:
+              fields.push(field);
+          }
+        });
+        questions.push({
+          ...question,
+          description: sentence,
+          visibleIf: yesWhen2("is_in_paid_employment", "Yes"),
+          metadata: {
+            ...question.metadata,
+            originalDescription: sentence,
+            fields,
+            validation: {
+              rules: [
+                { id: "requiredWhenStatusIn", field: "position", config: { statuses: WORKING_STATUSES, message: "Position is required for this status" } },
+                { id: "datePartsAllOrNone", field: "date_to_day", config: { message: "All date parts must be completed or left empty" } },
+                { id: "dateToNotBeforeDateFrom", field: "date_to_day", config: { fromField: "date_from_day", message: "Date From must be before or equal to Date To" } },
+                { id: "minRowsWhenEquals", field: "employment_history", config: { field: "is_in_paid_employment", value: "Yes", min: 1, message: "At least one employment history entry is required when sponsor is in paid employment" } },
+              ],
+            },
+            presentation: {
+              ...question.metadata.presentation,
+              hideLabel: true,
+              addLabel: "Add",
+              emptyMessage: "No entries added",
+              addDialogTitle: "Employment History",
+              editDialogTitle: "Employment History",
+              columns: [
+                { key: "date_from", label: "Date From", format: "monthDayYear" },
+                { key: "date_to", label: "Date To", format: "monthDayYearOrOngoing" },
+                { key: "status", label: "Status" },
+                { key: "position", label: "Position" },
+                { key: "country", label: "Country" },
+              ],
+            },
+          },
+        });
+        break;
+      }
+      default:
+        questions.push(question);
+    }
+  });
+  return { ...page, questions };
+}
+
+export const partnerFamilySponsorCircumstancesRules = {
+  defaults: { is_in_paid_employment: "No", is_financially_dependent: "No" },
+  dateFormats: { "*": { day: "number", month: "number" } },
+};
