@@ -46,9 +46,9 @@ test("dates keep the old page's storage format", () => {
 });
 
 test("every other Partner page stays on the legacy renderer", () => {
-  assert.equal(partner.pages.filter((page) => page.metadata?.dynamicParity === "certified").length, 27);
+  assert.equal(partner.pages.filter((page) => page.metadata?.dynamicParity === "certified").length, 28);
   const rebuilt = [PARTNER_TRAVEL_HISTORY_ROUTE, ...sharedTemporaryWorkRoutes("partner")];
-  assert.ok(partner.pages.filter((page) => !rebuilt.includes(page.route) && page.metadata?.renderer === "legacy").length >= 19);
+  assert.ok(partner.pages.filter((page) => !rebuilt.includes(page.route) && page.metadata?.renderer === "legacy").length >= 18);
 });
 
 test("a saved legacy copy is promoted without losing the owner's wording", () => {
@@ -261,4 +261,19 @@ test("partner spouse details keeps the migration section, the import card and th
   assert.equal(byKey("suburb_of_birth").label, "Suburb of Birth");
   assert.equal(byKey("country_of_residence").placeholder, "Choose Country");
   assert.equal(byKey("citizenships").validation.rules.length, 2);
+});
+
+test("partner health keeps the old question order, sentences and No defaults", () => {
+  const page = partner.pages.find((item) => item.route === "/intake/partner/all-applicants/health");
+  assert.equal(page.metadata.dynamicParity, "certified");
+  const keys = page.questions.map((q) => q.answerKey);
+  assert.deepEqual(keys.filter((k) => ["has_health_examinations", "intends_hospital_entry", "had_tuberculosis", "close_contact_tb", "medical_condition", "requires_assistance"].includes(k)),
+    ["has_health_examinations", "intends_hospital_entry", "had_tuberculosis", "close_contact_tb", "medical_condition", "requires_assistance"]);
+  assert.equal(keys[0], "has_health_examinations");
+  assert.equal(keys.at(-1), "medical_assistance_details");
+  const exams = page.questions.find((q) => q.answerKey === "health_examinations");
+  assert.match(exams.description, /past 12 months/);
+  assert.equal(exams.metadata.presentation.dialogSubtitle, exams.description);
+  assert.match(page.questions.find((q) => q.answerKey === "health_conditions_details").description, /Conditions to report: Blood disorder/);
+  assert.match(page.questions.find((q) => q.answerKey === "medical_condition").description, /^Health conditions: blood disorder; cancer/);
 });

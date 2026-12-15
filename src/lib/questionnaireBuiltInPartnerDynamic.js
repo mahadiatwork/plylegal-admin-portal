@@ -1,3 +1,4 @@
+import { enrichPartnerHealthPage, PARTNER_HEALTH_ROUTE, partnerHealthRules } from "./questionnaireBuiltInPartnerHealth.js";
 import { enrichPartnerSpouseDetailsPage, PARTNER_SPOUSE_DETAILS_ROUTE, partnerSpouseDetailsRules } from "./questionnaireBuiltInPartnerSpouseDetails.js";
 import { PARTNER_SPOUSE_IDENTITY_ROUTE, partnerSpouseIdentityRules } from "./questionnaireBuiltInPartnerSpouseIdentity.js";
 import { enrichPartnerCharacterPage, PARTNER_CHARACTER_ROUTE, partnerCharacterRules } from "./questionnaireBuiltInPartnerCharacter.js";
@@ -189,6 +190,7 @@ export const PARTNER_PARITY_RULES = {
   [PARTNER_CHARACTER_ROUTE]: partnerCharacterRules,
   [PARTNER_SPOUSE_IDENTITY_ROUTE]: partnerSpouseIdentityRules,
   [PARTNER_SPOUSE_DETAILS_ROUTE]: partnerSpouseDetailsRules,
+  [PARTNER_HEALTH_ROUTE]: partnerHealthRules,
   [PARTNER_LANGUAGE_ROUTE]: {
     // The old page started every question on "No", including "main language" in the popup.
     defaults: { is_english_main_language: "no", has_english_test: "no", studied_in_english: "no" },
@@ -210,7 +212,7 @@ export const PARTNER_PARITY_RULES = {
 };
 
 /** Applies every Partner page enrichment in one step. */
-export const enrichPartnerDynamicPage = (page) => enrichPartnerSpouseDetailsPage(enrichPartnerCharacterPage(enrichPartnerFutureTravelPage(enrichPartnerFutureAddressesPage(enrichPartnerAddressesPage(enrichPartnerContactPage(enrichPartnerVisasPage(enrichChildIdentityPage(enrichPartnerEmploymentPage(enrichPartnerFamilyPage(enrichChildDetailsPage(enrichPartnerLanguagePage(enrichPartnerEducationPage(enrichMainApplicantOtherPage(enrichSharedTemporaryWorkPage(enrichPartnerTravelHistoryPage(page))))))))))))))));
+export const enrichPartnerDynamicPage = (page) => enrichPartnerHealthPage(enrichPartnerSpouseDetailsPage(enrichPartnerCharacterPage(enrichPartnerFutureTravelPage(enrichPartnerFutureAddressesPage(enrichPartnerAddressesPage(enrichPartnerContactPage(enrichPartnerVisasPage(enrichChildIdentityPage(enrichPartnerEmploymentPage(enrichPartnerFamilyPage(enrichChildDetailsPage(enrichPartnerLanguagePage(enrichPartnerEducationPage(enrichMainApplicantOtherPage(enrichSharedTemporaryWorkPage(enrichPartnerTravelHistoryPage(page)))))))))))))))));
 
 /** Routes whose dynamic rendering passed the Client Portal parity suite. */
-export const PARTNER_CERTIFIED_ROUTES = [PARTNER_TRAVEL_HISTORY_ROUTE, `${PA}/main-applicant/other`, PARTNER_EDUCATION_ROUTE, PARTNER_LANGUAGE_ROUTE, `${PA}/children/child-profile/details`, PARTNER_FAMILY_ROUTE, PARTNER_EMPLOYMENT_ROUTE, CHILD_IDENTITY_ROUTES[1], PARTNER_VISAS_ROUTE, PARTNER_CONTACT_ROUTE, PARTNER_ADDRESSES_ROUTE, PARTNER_FUTURE_ADDRESSES_ROUTE, PARTNER_FUTURE_TRAVEL_ROUTE, PARTNER_CHARACTER_ROUTE, PARTNER_SPOUSE_IDENTITY_ROUTE, PARTNER_SPOUSE_DETAILS_ROUTE, ...sharedTemporaryWorkRoutes("partner")];
+export const PARTNER_CERTIFIED_ROUTES = [PARTNER_TRAVEL_HISTORY_ROUTE, `${PA}/main-applicant/other`, PARTNER_EDUCATION_ROUTE, PARTNER_LANGUAGE_ROUTE, `${PA}/children/child-profile/details`, PARTNER_FAMILY_ROUTE, PARTNER_EMPLOYMENT_ROUTE, CHILD_IDENTITY_ROUTES[1], PARTNER_VISAS_ROUTE, PARTNER_CONTACT_ROUTE, PARTNER_ADDRESSES_ROUTE, PARTNER_FUTURE_ADDRESSES_ROUTE, PARTNER_FUTURE_TRAVEL_ROUTE, PARTNER_CHARACTER_ROUTE, PARTNER_SPOUSE_IDENTITY_ROUTE, PARTNER_SPOUSE_DETAILS_ROUTE, PARTNER_HEALTH_ROUTE, ...sharedTemporaryWorkRoutes("partner")];
