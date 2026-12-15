@@ -48,6 +48,7 @@ export const QUESTIONNAIRE_OPTION_SOURCES = [
   "savedAddresses",
   "countryCodes",
   "sponsorNames",
+  "sponsoredPeople",
 ];
 export const QUESTIONNAIRE_ROW_FORMATTERS = [
   "groupedDate",
@@ -69,6 +70,7 @@ export const QUESTIONNAIRE_ROW_FORMATTERS = [
   "applicantDob",
   "monthDayYearOrOngoing",
   "relationshipPair",
+  "sponsoredPersonName",
   "yesNoBoolean",
   // Protection-named aliases remain supported for already-saved definitions.
   "protectionDate",

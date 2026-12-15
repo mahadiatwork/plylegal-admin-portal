@@ -571,3 +571,111 @@ export function enrichPartnerFamilySponsorContactPage(page) {
 }
 
 export const partnerFamilySponsorContactRules = {};
+
+/* ---------------- Previous Sponsorships ----------------
+ * "Has your Family Sponsor previously sponsored or nominated anyone for an Australian Visa?" (starts on No)
+ * with "Previous Sponsorships for <sponsor>" after Yes. The pop-up has a "Previous Sponsorship Details" block
+ * (subclass, application date, office, outcome, decision date) and a "Who was previously Sponsored?" block:
+ * pick a person already in the application, or leave the pick empty ("Add a new person instead") and type
+ * the person's details. The old pop-up stored the month as a number. */
+export const PARTNER_FAMILY_SPONSOR_PREVIOUS_SPONSORSHIP_ROUTE = `${FS}/previous-sponsorship`;
+const NO_PERSON_PICKED = [{ field: "selected_person", op: "notExists" }];
+
+export function enrichPartnerFamilySponsorPreviousSponsorshipPage(page) {
+  if (page.route !== PARTNER_FAMILY_SPONSOR_PREVIOUS_SPONSORSHIP_ROUTE) return page;
+  const sentence = "Enter details of all Australian visas your Sponsor has sponsored or nominated a person for";
+  const questions = page.questions.map((question) => {
+    if (question.answerKey === "has_previous_sponsorship") return { ...question, type: "radio" };
+    if (question.answerKey !== "previous_sponsorships") return question;
+    const fields = [display(`${question.id}-intro`, "paragraph", "Enter details of the Visa your Sponsor has applied to sponsor"), display(`${question.id}-details-heading`, "heading", "Previous Sponsorship Details")];
+    const rest = [];
+    question.metadata.fields.forEach((field) => {
+      switch (field.answerKey) {
+        case "visa_subclass":
+          fields.push({ ...relabel(field, "Subclass of Visa sponsored"), required: true, placeholder: "Choose Subclass" });
+          break;
+        case "application_date":
+          fields.push({ ...relabelDateGroup(field, "Application Date"), required: true });
+          break;
+        case "office_applied_at":
+          fields.push(field);
+          break;
+        case "outcome":
+          fields.push({ ...relabel(field, "Outcome"), required: true, placeholder: "Choose Outcome" });
+          break;
+        case "decision_date":
+          fields.push(relabelDateGroup(field, "Decision Date"));
+          fields.push(display(`${question.id}-who-heading`, "heading", "Who was previously Sponsored?"));
+          fields.push(display(`${question.id}-who-sentence`, "paragraph", "Provide details of the person who was sponsored by either selecting an existing person or add the details of a new Person"));
+          fields.push({
+            id: `${question.id}-selected-person`,
+            answerKey: "selected_person",
+            type: "select",
+            label: "Select the person who was previously sponsored by your Sponsor",
+            optionsSource: "sponsoredPeople",
+            placeholder: "Choose Person",
+            required: false,
+            metadata: { originalLabel: "Select the person who was previously sponsored by your Sponsor", clearOption: "Add a new person instead" },
+          });
+          fields.push(display(`${question.id}-personal-heading`, "heading", "Personal Details"));
+          break;
+        case "selected_person":
+          break;
+        case "family_name":
+          rest.push({ ...relabel(field, "Family Name"), required: true, visibleIf: NO_PERSON_PICKED });
+          break;
+        case "given_names":
+          rest.push({ ...relabel(field, "Given Names"), required: true, visibleIf: NO_PERSON_PICKED });
+          break;
+        case "gender":
+          rest.push({ ...relabel(field, "Gender"), required: true, visibleIf: NO_PERSON_PICKED });
+          break;
+        case "birth":
+          rest.push({ ...relabelDateGroup(field, "Date of Birth"), visibleIf: NO_PERSON_PICKED });
+          break;
+        case "relationship":
+          rest.push({ ...relabel(field, "This person is {sponsorName}'s:"), required: true, placeholder: "Choose Relationship", visibleIf: NO_PERSON_PICKED });
+          break;
+        default:
+          rest.push(field);
+      }
+    });
+    return {
+      ...relabel(question, "Previous Sponsorships for {sponsorName}"),
+      description: sentence,
+      metadata: {
+        ...question.metadata,
+        originalDescription: sentence,
+        fields: [...fields, ...rest],
+        validation: {
+          rules: [
+            { id: "datePartsAllOrNone", field: "decision_date_day", config: { message: "All date parts must be completed or left empty" } },
+            { id: "dateToNotBeforeDateFrom", field: "decision_date_day", config: { fromField: "application_date_day", message: "Decision Date must not be earlier than Application Date" } },
+            { id: "minRowsWhenEquals", field: "previous_sponsorships", config: { field: "has_previous_sponsorship", value: "Yes", min: 1, message: "At least one previous sponsorship entry is required" } },
+          ],
+        },
+        presentation: {
+          ...question.metadata.presentation,
+          hideLabel: false,
+          addLabel: "Add",
+          emptyMessage: "No entries added",
+          addDialogTitle: "Previous Sponsorship",
+          editDialogTitle: "Previous Sponsorship",
+          columns: [
+            { key: "selected_person", label: "Name", format: "sponsoredPersonName" },
+            { key: "birth", label: "Date of Birth", format: "monthDayYear" },
+            { key: "visa_subclass", label: "Visa Subclass" },
+            { key: "decision_date", label: "Decision Date", format: "monthDayYear" },
+            { key: "outcome", label: "Outcome" },
+          ],
+        },
+      },
+    };
+  });
+  return { ...page, questions };
+}
+
+export const partnerFamilySponsorPreviousSponsorshipRules = {
+  defaults: { has_previous_sponsorship: "No" },
+  dateFormats: { "*": { day: "number", month: "number" } },
+};

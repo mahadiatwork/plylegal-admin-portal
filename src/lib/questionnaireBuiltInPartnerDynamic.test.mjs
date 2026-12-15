@@ -46,9 +46,9 @@ test("dates keep the old page's storage format", () => {
 });
 
 test("every other Partner page stays on the legacy renderer", () => {
-  assert.equal(partner.pages.filter((page) => page.metadata?.dynamicParity === "certified").length, 40);
+  assert.equal(partner.pages.filter((page) => page.metadata?.dynamicParity === "certified").length, 41);
   const rebuilt = [PARTNER_TRAVEL_HISTORY_ROUTE, ...sharedTemporaryWorkRoutes("partner")];
-  assert.ok(partner.pages.filter((page) => !rebuilt.includes(page.route) && page.metadata?.renderer === "legacy").length >= 6);
+  assert.ok(partner.pages.filter((page) => !rebuilt.includes(page.route) && page.metadata?.renderer === "legacy").length >= 5);
 });
 
 test("a saved legacy copy is promoted without losing the owner's wording", () => {
@@ -431,4 +431,17 @@ test("partner family sponsor contact details keeps phone rows together and typed
   assert.equal(q("email_address").inputType, "email");
   assert.ok(page.questions.some((item) => item.type === "heading" && item.label === "Postal Address"));
   assert.equal(q("postal_country").placeholder, "Choose Country");
+});
+
+test("partner family sponsor previous sponsorships lets the person be picked or typed in", () => {
+  const page = partner.pages.find((item) => item.route === "/intake/partner/family-sponsor/previous-sponsorship");
+  assert.equal(page.metadata.dynamicParity, "certified");
+  const list = page.questions.find((q) => q.answerKey === "previous_sponsorships");
+  const field = (key) => list.metadata.fields.find((f) => f.answerKey === key);
+  assert.equal(field("selected_person").optionsSource, "sponsoredPeople");
+  assert.deepEqual(field("family_name").visibleIf, [{ field: "selected_person", op: "notExists" }]);
+  assert.equal(field("visa_subclass").required, true);
+  assert.equal(field("application_date").required, true);
+  assert.equal(list.metadata.presentation.columns[0].format, "sponsoredPersonName");
+  assert.ok(list.metadata.fields.some((f) => f.type === "heading" && f.label === "Who was previously Sponsored?"));
 });
