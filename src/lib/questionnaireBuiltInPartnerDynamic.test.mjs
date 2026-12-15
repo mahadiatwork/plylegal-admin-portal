@@ -46,9 +46,9 @@ test("dates keep the old page's storage format", () => {
 });
 
 test("every other Partner page stays on the legacy renderer", () => {
-  assert.equal(partner.pages.filter((page) => page.metadata?.dynamicParity === "certified").length, 33);
+  assert.equal(partner.pages.filter((page) => page.metadata?.dynamicParity === "certified").length, 34);
   const rebuilt = [PARTNER_TRAVEL_HISTORY_ROUTE, ...sharedTemporaryWorkRoutes("partner")];
-  assert.ok(partner.pages.filter((page) => !rebuilt.includes(page.route) && page.metadata?.renderer === "legacy").length >= 13);
+  assert.ok(partner.pages.filter((page) => !rebuilt.includes(page.route) && page.metadata?.renderer === "legacy").length >= 12);
 });
 
 test("a saved legacy copy is promoted without losing the owner's wording", () => {
@@ -336,4 +336,18 @@ test("partner previous relationships and supporting witnesses keep the old pop-u
   assert.equal(code.optionsSource, "countryCodes");
   assert.equal(code.metadata.rowGroup, "mobile");
   assert.deepEqual(witnesses.metadata.validation.rules.map((r) => r.id), ["minimumRows", "emailFormat"]);
+});
+
+test("partner family sponsor details keeps the sponsor question, personal details block and wording", () => {
+  const page = partner.pages.find((item) => item.route === "/intake/partner/family-sponsor/details");
+  assert.equal(page.metadata.dynamicParity, "certified");
+  const byKey = (key) => page.questions.find((q) => q.answerKey === key);
+  assert.equal(byKey("is_sponsor_correct").type, "radio");
+  assert.match(byKey("is_sponsor_correct").label, /sponsored by \{sponsorName\}\. Is this correct\?$/);
+  assert.equal(byKey("gender").type, "radio");
+  assert.equal(byKey("relationship").label, "This person is the Main Applicant ({mainApplicantName})'s:");
+  assert.equal(byKey("relationship").placeholder, "Choose Relationship");
+  assert.equal(byKey("birth").label, "Date of Birth");
+  assert.equal(byKey("birth").placeholder, undefined);
+  assert.ok(page.questions.some((q) => q.type === "heading" && q.label === "Personal Details"));
 });
