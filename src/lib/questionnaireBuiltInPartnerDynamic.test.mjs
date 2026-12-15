@@ -46,9 +46,9 @@ test("dates keep the old page's storage format", () => {
 });
 
 test("every other Partner page stays on the legacy renderer", () => {
-  assert.equal(partner.pages.filter((page) => page.metadata?.dynamicParity === "certified").length, 38);
+  assert.equal(partner.pages.filter((page) => page.metadata?.dynamicParity === "certified").length, 39);
   const rebuilt = [PARTNER_TRAVEL_HISTORY_ROUTE, ...sharedTemporaryWorkRoutes("partner")];
-  assert.ok(partner.pages.filter((page) => !rebuilt.includes(page.route) && page.metadata?.renderer === "legacy").length >= 8);
+  assert.ok(partner.pages.filter((page) => !rebuilt.includes(page.route) && page.metadata?.renderer === "legacy").length >= 7);
 });
 
 test("a saved legacy copy is promoted without losing the owner's wording", () => {
@@ -405,4 +405,17 @@ test("partner family sponsor circumstances shows the employment list after Yes a
   assert.ok(field("financial_support").visibleIf[0].value.includes("Retired"));
   assert.equal(list.metadata.presentation.columns.length, 5);
   assert.ok(page.questions.some((q) => q.type === "heading" && q.label === "Financial Details for {sponsorName}"));
+});
+
+test("partner family sponsor addresses has the When and Legal Status blocks and no typed stars in labels", () => {
+  const page = partner.pages.find((item) => item.route === "/intake/partner/family-sponsor/addresses");
+  assert.equal(page.metadata.dynamicParity, "certified");
+  const list = page.questions.find((q) => q.answerKey === "addresses");
+  assert.equal(list.label, "Addresses for {sponsorName}");
+  const labels = list.metadata.fields.filter((f) => f.answerKey).map((f) => f.label);
+  assert.ok(labels.every((label) => !label.endsWith("*")));
+  assert.ok(list.metadata.fields.some((f) => f.type === "heading" && f.label === "When"));
+  assert.ok(list.metadata.fields.some((f) => f.type === "heading" && f.label === "Legal Status"));
+  assert.equal(list.metadata.fields.find((f) => f.answerKey === "date_from").required, true);
+  assert.equal(list.metadata.presentation.columns.length, 4);
 });

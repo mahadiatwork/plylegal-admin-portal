@@ -451,3 +451,73 @@ export const partnerFamilySponsorCircumstancesRules = {
   defaults: { is_in_paid_employment: "No", is_financially_dependent: "No" },
   dateFormats: { "*": { day: "number", month: "number" } },
 };
+
+/* ---------------- Addresses ----------------
+ * "Addresses for <sponsor>" with its sentence above the list. The pop-up repeats the sentence, asks for the
+ * address, then a "When" block (date from required, date to may be blank) and a "Legal Status" block. The
+ * saved page had a "*" typed into each label and the wrong label on both dates. The old pop-up stored the
+ * month as a number. */
+export const PARTNER_FAMILY_SPONSOR_ADDRESSES_ROUTE = `${FS}/addresses`;
+const noStar = (label) => label.replace(/\s*\*$/, "");
+
+export function enrichPartnerFamilySponsorAddressesPage(page) {
+  if (page.route !== PARTNER_FAMILY_SPONSOR_ADDRESSES_ROUTE) return page;
+  const sentence = "Enter details of your Family Sponsor's current Residential Address and every Residential Address that they have resided in for the previous 10 years. Do NOT list a PO Box.";
+  const questions = page.questions.map((question) => {
+    if (question.answerKey !== "addresses") return question;
+    const fields = [display(`${question.id}-intro`, "paragraph", sentence)];
+    question.metadata.fields.forEach((field) => {
+      switch (field.answerKey) {
+        case "date_from":
+          fields.push(display(`${question.id}-when-heading`, "heading", "When"));
+          fields.push(display(`${question.id}-when-sentence`, "paragraph", "Enter when the Sponsor lived at this address"));
+          fields.push({ ...relabelDateGroup(field, "Date from"), required: true });
+          break;
+        case "date_to":
+          fields.push(relabelDateGroup(field, "Date to ('Date to' may be left blank if this address is current)"));
+          break;
+        case "legal_status":
+          fields.push(display(`${question.id}-legal-heading`, "heading", "Legal Status"));
+          fields.push(display(`${question.id}-legal-sentence`, "paragraph", "Enter the Sponsor's legal status in this country"));
+          fields.push({ ...relabel(field, "Legal Status in this Country"), placeholder: "Choose Legal Status" });
+          break;
+        default:
+          fields.push(relabel(field, noStar(field.label)));
+      }
+    });
+    return {
+      ...relabel(question, "Addresses for {sponsorName}"),
+      description: sentence,
+      metadata: {
+        ...question.metadata,
+        originalDescription: sentence,
+        fields,
+        validation: {
+          rules: [
+            { id: "datePartsAllOrNone", field: "date_to_day", config: { message: "All date parts must be completed or left empty" } },
+            { id: "dateToNotBeforeDateFrom", field: "date_to_day", config: { fromField: "date_from_day", message: "Date To must not be earlier than Date From" } },
+          ],
+        },
+        presentation: {
+          ...question.metadata.presentation,
+          hideLabel: false,
+          addLabel: "Add",
+          emptyMessage: "No entries added",
+          addDialogTitle: "Residential Address",
+          editDialogTitle: "Residential Address",
+          columns: [
+            { key: "date_from", label: "Date From", format: "monthDayYear" },
+            { key: "date_to", label: "Date To", format: "monthDayYearOrOngoing" },
+            { key: "address_line1", label: "Address", format: "addressLine" },
+            { key: "legal_status", label: "Legal Status in this Country" },
+          ],
+        },
+      },
+    };
+  });
+  return { ...page, questions };
+}
+
+export const partnerFamilySponsorAddressesRules = {
+  dateFormats: { "*": { day: "number", month: "number" } },
+};
