@@ -46,9 +46,9 @@ test("dates keep the old page's storage format", () => {
 });
 
 test("every other Partner page stays on the legacy renderer", () => {
-  assert.equal(partner.pages.filter((page) => page.metadata?.dynamicParity === "certified").length, 29);
+  assert.equal(partner.pages.filter((page) => page.metadata?.dynamicParity === "certified").length, 31);
   const rebuilt = [PARTNER_TRAVEL_HISTORY_ROUTE, ...sharedTemporaryWorkRoutes("partner")];
-  assert.ok(partner.pages.filter((page) => !rebuilt.includes(page.route) && page.metadata?.renderer === "legacy").length >= 17);
+  assert.ok(partner.pages.filter((page) => !rebuilt.includes(page.route) && page.metadata?.renderer === "legacy").length >= 15);
 });
 
 test("a saved legacy copy is promoted without losing the owner's wording", () => {
@@ -294,4 +294,20 @@ test("partner additional contacts keeps the old order, required answers, phone r
   assert.equal(field("phone_number_mobile").placeholder, "Number");
   assert.deepEqual(list.metadata.fields.filter((f) => f.type === "heading").map((f) => f.label), ["Personal Details", "Contact Information", "Residential Address"]);
   assert.equal(list.metadata.validation.rules[0].id, "emailFormat");
+});
+
+test("partner current relationship and relationship details use Yes/No radios, old dates and the at-least-one rule", () => {
+  const current = partner.pages.find((item) => item.route === "/intake/partner/relationships/current-relationship");
+  const details = partner.pages.find((item) => item.route === "/intake/partner/relationships/relationship-details");
+  assert.equal(current.metadata.dynamicParity, "certified");
+  assert.equal(details.metadata.dynamicParity, "certified");
+  const q = (page, key) => page.questions.find((item) => item.answerKey === key);
+  for (const key of ["related_by_blood_marriage_adoption", "met_in_person", "relationship_registered", "living_together", "lived_apart"]) assert.equal(q(current, key).type, "radio");
+  assert.equal(q(current, "first_met").label, "When did you and your Spouse/Partner first meet in person?");
+  assert.equal(q(current, "committed_de_facto_date").label, "Date De Facto Relationship Began");
+  assert.equal(q(current, "committed_shared_life_date").label, "What date did you commit to a shared life together to the exclusion of all others?");
+  assert.equal(q(current, "number_of_children").inputType, "number");
+  assert.equal(q(details, "genuine_ongoing_de_facto").type, "radio");
+  assert.equal(q(details, "financial_aspects").rows, 6);
+  assert.equal(q(details, "financial_aspects").metadata.validation.rules[0].id, "atLeastOneWhenEquals");
 });
