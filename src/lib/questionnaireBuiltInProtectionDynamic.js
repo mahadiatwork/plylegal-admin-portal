@@ -1,3 +1,4 @@
+import { enrichProtectionEmploymentOfferPage, PROTECTION_EMPLOYMENT_OFFER_ROUTE, protectionEmploymentOfferRules } from "./questionnaireBuiltInProtectionEmploymentOffer.js";
 import { enrichProtectionSpouseIdentityPage, PROTECTION_SPOUSE_IDENTITY_ROUTE, protectionSpouseIdentityRules } from "./questionnaireBuiltInProtectionSpouseIdentity.js";
 import { enrichProtectionContactsPage, PROTECTION_CONTACTS_ROUTE, protectionContactsRules } from "./questionnaireBuiltInProtectionContacts.js";
 import { enrichProtectionCharacterPage, PROTECTION_CHARACTER_ROUTE, protectionCharacterRules } from "./questionnaireBuiltInProtectionCharacter.js";
@@ -238,7 +239,7 @@ export function enrichProtectionSpouseDetailsPage(page) {
 
 /** Applies every Protection page enrichment in one step. */
 export const enrichProtectionDynamicPage = (page) =>
-  enrichProtectionSpouseIdentityPage(enrichProtectionContactsPage(enrichProtectionCharacterPage(enrichProtectionFutureAddressesPage(enrichProtectionLanguagesPage(enrichProtectionAddressesPage(enrichProtectionContactPage(enrichProtectionVisasPage(enrichChildIdentityPage(enrichProtectionEmploymentPage(enrichProtectionEducationPage(enrichProtectionFamilyPage(enrichChildDetailsPage(enrichMainApplicantOtherPage(enrichSharedTemporaryWorkPage(enrichProtectionSpouseDetailsPage(enrichProtectionFutureTravelPage(enrichProtectionTravelHistoryPage(page))))))))))))))))));
+  enrichProtectionEmploymentOfferPage(enrichProtectionSpouseIdentityPage(enrichProtectionContactsPage(enrichProtectionCharacterPage(enrichProtectionFutureAddressesPage(enrichProtectionLanguagesPage(enrichProtectionAddressesPage(enrichProtectionContactPage(enrichProtectionVisasPage(enrichChildIdentityPage(enrichProtectionEmploymentPage(enrichProtectionEducationPage(enrichProtectionFamilyPage(enrichChildDetailsPage(enrichMainApplicantOtherPage(enrichSharedTemporaryWorkPage(enrichProtectionSpouseDetailsPage(enrichProtectionFutureTravelPage(enrichProtectionTravelHistoryPage(page)))))))))))))))))));
 
 const yes = (field) => [{ field, op: "equals", value: "yes" }];
 
@@ -266,6 +267,7 @@ export const PROTECTION_PARITY_RULES = {
   [PROTECTION_CHARACTER_ROUTE]: protectionCharacterRules,
   [PROTECTION_CONTACTS_ROUTE]: protectionContactsRules,
   [PROTECTION_SPOUSE_IDENTITY_ROUTE]: protectionSpouseIdentityRules,
+  [PROTECTION_EMPLOYMENT_OFFER_ROUTE]: protectionEmploymentOfferRules,
   [PROTECTION_TRAVEL_HISTORY_ROUTE]: {
     // The old page always saved has_travel_history = "yes" and never asked the question.
     defaults: { has_travel_history: "yes" },
@@ -318,6 +320,7 @@ export const PROTECTION_CERTIFIED_ROUTES = [
   PROTECTION_CHARACTER_ROUTE,
   PROTECTION_CONTACTS_ROUTE,
   PROTECTION_SPOUSE_IDENTITY_ROUTE,
+  PROTECTION_EMPLOYMENT_OFFER_ROUTE,
   PROTECTION_TRAVEL_HISTORY_ROUTE,
   PROTECTION_FUTURE_TRAVEL_ROUTE,
   PROTECTION_SPOUSE_DETAILS_ROUTE,

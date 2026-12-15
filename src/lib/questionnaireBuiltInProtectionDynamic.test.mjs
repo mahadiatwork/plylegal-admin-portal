@@ -55,8 +55,8 @@ test("the old page's rules are kept as data", () => {
 test("every other Protection page stays on the legacy renderer", () => {
   const rebuilt = [PROTECTION_TRAVEL_HISTORY_ROUTE, PROTECTION_FUTURE_TRAVEL_ROUTE, PROTECTION_SPOUSE_DETAILS_ROUTE, ...sharedTemporaryWorkRoutes("protection")];
   const others = protection.pages.filter((page) => !rebuilt.includes(page.route) && page.metadata?.renderer === "legacy");
-  assert.ok(others.length >= 4);
-  assert.equal(protection.pages.filter((page) => page.metadata?.dynamicParity === "certified").length, 28);
+  assert.ok(others.length >= 3);
+  assert.equal(protection.pages.filter((page) => page.metadata?.dynamicParity === "certified").length, 29);
 });
 
 test("a saved legacy copy is promoted without losing the owner's wording", () => {
@@ -436,4 +436,20 @@ test("protection spouse identity has the identity documents and the old citizens
   assert.deepEqual(how.options.map((o) => o.value), ["Birth", "Descent", "Naturalisation", "Grant", "Adoption", "Other"]);
   assert.equal(citizenships.validation.rules.length, 2);
   assert.ok(page.questions.some((q) => q.type === "paragraph" && q.label === "Enter details of all countries where you hold permanent residency."));
+});
+
+test("protection employment offer page keeps its wording, sections, required answers and email checks", () => {
+  const page = protection.pages.find((item) => item.route === "/intake/protection/employment");
+  assert.equal(page.metadata.dynamicParity, "certified");
+  assert.equal(page.introBlocks.length, 1);
+  const byKey = (key) => page.questions.find((q) => q.answerKey === key);
+  assert.equal(byKey("business_name").label, "Business Name");
+  assert.deepEqual(byKey("business_name").visibleIf, [{ field: "is_sponsored", op: "equals", value: "yes" }]);
+  assert.equal(byKey("business_name").validation.rules[0].id, "requiredWhenEquals");
+  assert.equal(byKey("business_description").type, "textarea");
+  assert.equal(byKey("contact_mobile_country_code").optionsSource, "countryCodes");
+  assert.equal(byKey("contact_first_name").metadata.rowGroup, "contact_name");
+  assert.equal(byKey("business_email").validation.rules[0].id, "emailFormat");
+  const headings = page.questions.filter((q) => q.type === "heading").map((q) => q.label);
+  assert.deepEqual(headings, ["Business/Organisation Details", "Contact Person", "Business/Organisation Telephone and Email Contact", "Business/Organisation Commercial Address", "Business/Organisation Postal Address (if different)"]);
 });
