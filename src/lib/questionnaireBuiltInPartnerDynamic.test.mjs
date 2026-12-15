@@ -46,9 +46,9 @@ test("dates keep the old page's storage format", () => {
 });
 
 test("every other Partner page stays on the legacy renderer", () => {
-  assert.equal(partner.pages.filter((page) => page.metadata?.dynamicParity === "certified").length, 25);
+  assert.equal(partner.pages.filter((page) => page.metadata?.dynamicParity === "certified").length, 26);
   const rebuilt = [PARTNER_TRAVEL_HISTORY_ROUTE, ...sharedTemporaryWorkRoutes("partner")];
-  assert.ok(partner.pages.filter((page) => !rebuilt.includes(page.route) && page.metadata?.renderer === "legacy").length >= 21);
+  assert.ok(partner.pages.filter((page) => !rebuilt.includes(page.route) && page.metadata?.renderer === "legacy").length >= 20);
 });
 
 test("a saved legacy copy is promoted without losing the owner's wording", () => {
@@ -240,4 +240,14 @@ test("partner character pop-ups keep their old titles, sentences, fields and tab
   assert.equal(service.metadata.fields.find((f) => f.answerKey === "applicant_name").label, "Which applicant does this declaration apply to?");
   assert.equal(list("convicted_offence_details").metadata.presentation.addDialogTitle, "Convictions for Crimes/Offences");
   assert.ok(list("police_check_details").metadata.validation.rules.length >= 1);
+});
+
+test("partner spouse identity uses the same identity document layout as the main applicant page", () => {
+  const page = partner.pages.find((item) => item.route === "/intake/partner/spouse-partner/identity");
+  assert.equal(page.metadata.dynamicParity, "certified");
+  const passports = page.questions.find((q) => q.answerKey === "passports");
+  assert.deepEqual(passports.metadata.presentation.columns.map((c) => c.label), ["Passport/Document Number", "Name", "Nationality", "Date of Issue", "Status"]);
+  assert.equal(passports.label, "Passports/Travel Documents");
+  assert.deepEqual(page.questions.find((q) => q.answerKey === "other_identity_documents").metadata.presentation.columns.map((c) => c.label), ["Type", "Family name", "Given names", "ID number", "Country"]);
+  assert.ok(page.questions.some((q) => q.type === "heading" && q.label === "National Identity Document"));
 });
