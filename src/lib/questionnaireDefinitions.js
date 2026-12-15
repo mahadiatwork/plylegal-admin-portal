@@ -47,6 +47,7 @@ export const QUESTIONNAIRE_OPTION_SOURCES = [
   "passports",
   "savedAddresses",
   "countryCodes",
+  "sponsorNames",
 ];
 export const QUESTIONNAIRE_ROW_FORMATTERS = [
   "groupedDate",

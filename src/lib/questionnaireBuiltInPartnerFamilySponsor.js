@@ -115,3 +115,167 @@ export const partnerFamilySponsorOtherRules = {
   fieldDefaults: { other_names: { has_evidence: "no" } },
   dateFormats: { "*": { day: "number", month: "number" } },
 };
+
+/* ---------------- Identity ----------------
+ * "Is your sponsor currently a Citizen of any Country?" (starts on No) and "Does your sponsor currently
+ * hold or have they ever held a Passport or Travel Document?" (starts on No) are Yes/No radios. The
+ * citizenship list ("Citizenships for <sponsor>") shows after Yes and the passport list after Yes. In the
+ * passport pop-up the name is picked from the sponsor's names (or typed as family and given names), and the
+ * "Dates and Status" block sits under the name. The old pop-ups stored the month as a number. */
+export const PARTNER_FAMILY_SPONSOR_IDENTITY_ROUTE = `${FS}/identity`;
+const NAME_HELP = "Enter the name that is shown on the document. The name entered must be the same as it appears on the document. If the correct name is not shown as an option it will need to be added in the Other Names question located on this person's Other tab.";
+const isEmpty = (field) => [{ field, op: "notExists" }];
+
+export function enrichPartnerFamilySponsorIdentityPage(page) {
+  if (page.route !== PARTNER_FAMILY_SPONSOR_IDENTITY_ROUTE) return page;
+  const questions = page.questions.map((question) => {
+    switch (question.answerKey) {
+      case "citizen_of_country":
+      case "has_passport":
+        return { ...question, type: "radio" };
+      case "stateless_explanation":
+        return { ...question, rows: 4, required: true };
+      case "citizenships": {
+        const sentence = "Enter details of all Citizenships that your Sponsor holds or has previously held";
+        const fields = [];
+        question.metadata.fields.forEach((field) => {
+          switch (field.answerKey) {
+            case "country":
+              fields.push({ ...field, placeholder: "Choose Country" });
+              break;
+            case "obtained_method":
+              fields.push({ ...field, placeholder: "Choose Reason" });
+              break;
+            case "date_obtained":
+              fields.push(relabelDateGroup(field, "Date Obtained (optional but recommended)"));
+              break;
+            case "date_ceased":
+              fields.push(relabelDateGroup({ ...field, visibleIf: yesWhen2("still_citizen", "No") }, "Date ceased"));
+              break;
+            case "reason":
+              fields.push({ ...field, visibleIf: yesWhen2("still_citizen", "No") });
+              break;
+            default:
+              fields.push(field);
+          }
+        });
+        return {
+          ...relabel(question, "Citizenships for {sponsorName}"),
+          description: sentence,
+          visibleIf: yesWhen2("citizen_of_country", "Yes"),
+          metadata: {
+            ...question.metadata,
+            originalDescription: sentence,
+            fields,
+            validation: { rules: [{ id: "minRowsWhenEquals", field: "citizenships", config: { field: "citizen_of_country", value: "Yes", min: 1, message: "At least one citizenship is required" } }] },
+            presentation: {
+              ...question.metadata.presentation,
+              hideLabel: false,
+              addLabel: "Add",
+              emptyMessage: "No entries added",
+              addDialogTitle: "Citizenship",
+              editDialogTitle: "Citizenship",
+              columns: [
+                { key: "country", label: "Country" },
+                { key: "obtained_method", label: "How was this Citizenship obtained?" },
+                { key: "date_obtained", label: "Date Obtained", format: "monthDayYear" },
+                { key: "still_citizen", label: "Is your sponsor still a citizen of this country?" },
+              ],
+            },
+          },
+        };
+      }
+      case "passports": {
+        const sentence = "Enter details of all current passports and travel documents held by your sponsor.";
+        const fields = [];
+        question.metadata.fields.forEach((field) => {
+          switch (field.answerKey) {
+            case "document_type":
+              fields.push({ ...field, placeholder: "Choose Type" });
+              break;
+            case "passport_country":
+              fields.push({ ...field, placeholder: "Choose Country" });
+              break;
+            case "nationality":
+              fields.push({ ...field, placeholder: "Choose Nationality" });
+              break;
+            case "gender":
+              fields.push({ ...field, placeholder: "Choose Gender" });
+              break;
+            case "name":
+              fields.push({
+                ...relabel(field, "Name", { type: "select", optionsSource: "sponsorNames", options: undefined, placeholder: "Choose Sponsor Name", description: NAME_HELP }),
+                metadata: { ...field.metadata, originalLabel: "Name", clearOption: "Enter the name manually instead" },
+              });
+              fields.push(display(`${question.id}-name-or`, "paragraph", "Or"));
+              break;
+            case "family_name":
+              fields.push({ ...relabel(field, "Family Name"), visibleIf: isEmpty("name") });
+              break;
+            case "given_names":
+              fields.push({ ...relabel(field, "Given Names"), visibleIf: isEmpty("name") });
+              break;
+            case "date_issued":
+              fields.push(display(`${question.id}-dates-heading`, "heading", "Dates and Status"));
+              fields.push(display(`${question.id}-dates-sentence`, "paragraph", "Enter the issue date, expiry date and status of the Document"));
+              fields.push(relabelDateGroup(field, "Date of Issue"));
+              break;
+            case "is_original_date":
+              fields.push(relabel(field, "Is this the Original Date of Issue?"));
+              break;
+            case "original_date":
+              fields.push(relabelDateGroup({ ...field, visibleIf: yesWhen2("is_original_date", "No") }, "Original Date of Issue"));
+              break;
+            case "date_expiry":
+              fields.push(relabelDateGroup(field, "Date of Expiry"));
+              break;
+            case "document_status":
+              fields.push({ ...field, placeholder: "Choose Status" });
+              break;
+            default:
+              fields.push(field);
+          }
+        });
+        return {
+          ...relabel(question, "Passports/Travel Documents for {sponsorName}"),
+          description: sentence,
+          visibleIf: yesWhen2("has_passport", "Yes"),
+          metadata: {
+            ...question.metadata,
+            originalDescription: sentence,
+            fields,
+            validation: { rules: [{ id: "minRowsWhenEquals", field: "passports", config: { field: "has_passport", value: "Yes", min: 1, message: "At least one passport/travel document is required" } }] },
+            presentation: {
+              ...question.metadata.presentation,
+              hideLabel: false,
+              addLabel: "Add",
+              emptyMessage: "No entries added",
+              addDialogTitle: "Passport/Travel Document",
+              editDialogTitle: "Passport/Travel Document",
+              columns: [
+                { key: "document_number", label: "Passport/Document Number" },
+                { key: "name", label: "Name", format: "fullName" },
+                { key: "nationality", label: "Nationality" },
+                { key: "date_issued", label: "Date of Issue", format: "monthDayYear" },
+                { key: "document_status", label: "Status" },
+              ],
+            },
+          },
+        };
+      }
+      default:
+        return question;
+    }
+  });
+  return { ...page, questions };
+}
+
+function yesWhen2(field, value) {
+  return [{ field, op: "equals", value }];
+}
+
+export const partnerFamilySponsorIdentityRules = {
+  defaults: { citizen_of_country: "No", has_passport: "No" },
+  fieldDefaults: { citizenships: { still_citizen: "Yes" }, passports: { is_original_date: "Yes" } },
+  dateFormats: { "*": { day: "number", month: "number" } },
+};

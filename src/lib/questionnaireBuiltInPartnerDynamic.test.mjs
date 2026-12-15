@@ -46,9 +46,9 @@ test("dates keep the old page's storage format", () => {
 });
 
 test("every other Partner page stays on the legacy renderer", () => {
-  assert.equal(partner.pages.filter((page) => page.metadata?.dynamicParity === "certified").length, 35);
+  assert.equal(partner.pages.filter((page) => page.metadata?.dynamicParity === "certified").length, 36);
   const rebuilt = [PARTNER_TRAVEL_HISTORY_ROUTE, ...sharedTemporaryWorkRoutes("partner")];
-  assert.ok(partner.pages.filter((page) => !rebuilt.includes(page.route) && page.metadata?.renderer === "legacy").length >= 11);
+  assert.ok(partner.pages.filter((page) => !rebuilt.includes(page.route) && page.metadata?.renderer === "legacy").length >= 10);
 });
 
 test("a saved legacy copy is promoted without losing the owner's wording", () => {
@@ -365,4 +365,19 @@ test("partner family sponsor other names shows the list after Yes and the eviden
   assert.deepEqual(field("evidence_type").visibleIf, [{ field: "has_evidence", op: "equals", value: "yes" }]);
   assert.equal(field("issuing_country").placeholder, "Choose country");
   assert.ok(list.metadata.fields.some((f) => f.type === "heading" && f.label === "Other Name Evidence"));
+});
+
+test("partner family sponsor identity shows each list after Yes and keeps name choices", () => {
+  const page = partner.pages.find((item) => item.route === "/intake/partner/family-sponsor/identity");
+  assert.equal(page.metadata.dynamicParity, "certified");
+  const q = (key) => page.questions.find((item) => item.answerKey === key);
+  assert.equal(q("citizen_of_country").type, "radio");
+  assert.deepEqual(q("citizenships").visibleIf, [{ field: "citizen_of_country", op: "equals", value: "Yes" }]);
+  assert.deepEqual(q("passports").visibleIf, [{ field: "has_passport", op: "equals", value: "Yes" }]);
+  const fields = q("passports").metadata.fields;
+  const name = fields.find((f) => f.answerKey === "name");
+  assert.equal(name.optionsSource, "sponsorNames");
+  assert.deepEqual(fields.find((f) => f.answerKey === "family_name").visibleIf, [{ field: "name", op: "notExists" }]);
+  assert.deepEqual(fields.find((f) => f.answerKey === "original_date").visibleIf, [{ field: "is_original_date", op: "equals", value: "No" }]);
+  assert.equal(q("citizenships").metadata.presentation.columns.length, 4);
 });
