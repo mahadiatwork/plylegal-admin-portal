@@ -55,8 +55,8 @@ test("the old page's rules are kept as data", () => {
 test("every other Protection page stays on the legacy renderer", () => {
   const rebuilt = [PROTECTION_TRAVEL_HISTORY_ROUTE, PROTECTION_FUTURE_TRAVEL_ROUTE, PROTECTION_SPOUSE_DETAILS_ROUTE, ...sharedTemporaryWorkRoutes("protection")];
   const others = protection.pages.filter((page) => !rebuilt.includes(page.route) && page.metadata?.renderer === "legacy");
-  assert.ok(others.length >= 5);
-  assert.equal(protection.pages.filter((page) => page.metadata?.dynamicParity === "certified").length, 27);
+  assert.ok(others.length >= 4);
+  assert.equal(protection.pages.filter((page) => page.metadata?.dynamicParity === "certified").length, 28);
 });
 
 test("a saved legacy copy is promoted without losing the owner's wording", () => {
@@ -421,4 +421,19 @@ test("protection contacts keeps the old wording, sections, phone rows and table"
   assert.equal(list.metadata.fields.find((f) => f.answerKey === "mobile_phone_number").metadata.rowGroup, "mobile");
   assert.equal(list.metadata.fields.find((f) => f.answerKey === "after_hours_phone_country_code").optionsSource, "countryCodes");
   assert.equal(list.metadata.fields.find((f) => f.answerKey === "family_name").label, "Family Name");
+});
+
+test("protection spouse identity has the identity documents and the old citizenship layout", () => {
+  const page = protection.pages.find((item) => item.route === "/intake/protection/spouse-partner/identity");
+  assert.equal(page.metadata.dynamicParity, "certified");
+  const keys = page.questions.map((q) => q.answerKey).filter(Boolean);
+  assert.deepEqual(keys.slice(0, 5), ["has_passport", "passports", "has_national_id", "national_id_card", "other_identity_documents"]);
+  assert.equal(page.questions.find((q) => q.answerKey === "passports").metadata.fields.length, 12);
+  assert.ok(page.questions.some((q) => q.type === "heading" && q.label === "Additional Citizenship and Residence Information"));
+  const citizenships = page.questions.find((q) => q.answerKey === "citizenships");
+  assert.deepEqual(citizenships.metadata.presentation.columns.map((c) => c.label), ["Country", "How was this Citizenship obtained?", "Date Obtained", "Are you still a citizen of this country?"]);
+  const how = citizenships.metadata.fields.find((f) => f.answerKey === "how_obtained");
+  assert.deepEqual(how.options.map((o) => o.value), ["Birth", "Descent", "Naturalisation", "Grant", "Adoption", "Other"]);
+  assert.equal(citizenships.validation.rules.length, 2);
+  assert.ok(page.questions.some((q) => q.type === "paragraph" && q.label === "Enter details of all countries where you hold permanent residency."));
 });
