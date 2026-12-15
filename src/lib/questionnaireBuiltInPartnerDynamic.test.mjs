@@ -46,9 +46,9 @@ test("dates keep the old page's storage format", () => {
 });
 
 test("every other Partner page stays on the legacy renderer", () => {
-  assert.equal(partner.pages.filter((page) => page.metadata?.dynamicParity === "certified").length, 39);
+  assert.equal(partner.pages.filter((page) => page.metadata?.dynamicParity === "certified").length, 40);
   const rebuilt = [PARTNER_TRAVEL_HISTORY_ROUTE, ...sharedTemporaryWorkRoutes("partner")];
-  assert.ok(partner.pages.filter((page) => !rebuilt.includes(page.route) && page.metadata?.renderer === "legacy").length >= 7);
+  assert.ok(partner.pages.filter((page) => !rebuilt.includes(page.route) && page.metadata?.renderer === "legacy").length >= 6);
 });
 
 test("a saved legacy copy is promoted without losing the owner's wording", () => {
@@ -418,4 +418,17 @@ test("partner family sponsor addresses has the When and Legal Status blocks and 
   assert.ok(list.metadata.fields.some((f) => f.type === "heading" && f.label === "Legal Status"));
   assert.equal(list.metadata.fields.find((f) => f.answerKey === "date_from").required, true);
   assert.equal(list.metadata.presentation.columns.length, 4);
+});
+
+test("partner family sponsor contact details keeps phone rows together and typed country codes", () => {
+  const page = partner.pages.find((item) => item.route === "/intake/partner/family-sponsor/contact");
+  assert.equal(page.metadata.dynamicParity, "certified");
+  const q = (key) => page.questions.find((item) => item.answerKey === key);
+  assert.equal(q("after_hours_phone_country_code").type, "text");
+  assert.equal(q("after_hours_phone_country_code").metadata.rowGroup, "after_hours");
+  assert.equal(q("after_hours_phone_area_code").placeholder, "Area Code");
+  assert.equal(q("mobile_phone_number").placeholder, "Number");
+  assert.equal(q("email_address").inputType, "email");
+  assert.ok(page.questions.some((item) => item.type === "heading" && item.label === "Postal Address"));
+  assert.equal(q("postal_country").placeholder, "Choose Country");
 });

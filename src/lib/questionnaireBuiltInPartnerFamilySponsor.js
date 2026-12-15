@@ -521,3 +521,53 @@ export function enrichPartnerFamilySponsorAddressesPage(page) {
 export const partnerFamilySponsorAddressesRules = {
   dateFormats: { "*": { day: "number", month: "number" } },
 };
+
+/* ---------------- Contact Details ----------------
+ * Three phone rows (after hours and office hours: country code, area code, number; mobile: country code,
+ * number) each on one line, then the email and a "Postal Address" block. On the old page the country code
+ * was a typed box (not a country list) and nothing was required. */
+export const PARTNER_FAMILY_SPONSOR_CONTACT_ROUTE = `${FS}/contact`;
+const SPONSOR_PHONE_ROWS = {
+  after_hours: ["after_hours_phone_country_code", "after_hours_phone_area_code", "after_hours_phone_number"],
+  office_hours: ["office_hours_phone_country_code", "office_hours_phone_area_code", "office_hours_phone_number"],
+  mobile: ["mobile_phone_country_code", "mobile_phone_number"],
+};
+const SPONSOR_PHONE_LABELS = { after_hours: "After Hours Phone Number", office_hours: "Office Hours Phone Number", mobile: "Mobile Number" };
+
+export function enrichPartnerFamilySponsorContactPage(page) {
+  if (page.route !== PARTNER_FAMILY_SPONSOR_CONTACT_ROUTE) return page;
+  const questions = [];
+  page.questions.forEach((question) => {
+    const key = question.answerKey;
+    for (const [row, keys] of Object.entries(SPONSOR_PHONE_ROWS)) {
+      const index = keys.indexOf(key);
+      if (index === -1) continue;
+      const { optionsSource, options, ...rest } = question;
+      const placeholder = index === 0 ? "Country Code" : keys.length === 3 && index === 1 ? "Area Code" : "Number";
+      questions.push({
+        ...relabel(rest, SPONSOR_PHONE_LABELS[row]),
+        type: "text",
+        placeholder,
+        metadata: { ...rest.metadata, originalLabel: SPONSOR_PHONE_LABELS[row], originalPlaceholder: undefined, rowGroup: row },
+      });
+      return;
+    }
+    if (key === "email_address") {
+      questions.push({
+        ...question,
+        inputType: "email",
+        metadata: { ...question.metadata, validation: { rules: [{ id: "emailFormat", field: "email_address", config: { message: "Invalid email address" } }] } },
+      });
+      return;
+    }
+    if (key === "postal_address_line1") {
+      questions.push(display(`${page.id}-postal-heading`, "heading", "Postal Address"));
+      questions.push(stripPlaceholder(question));
+      return;
+    }
+    questions.push(key === "postal_country" ? { ...question, placeholder: "Choose Country" } : stripPlaceholder(question));
+  });
+  return { ...page, questions };
+}
+
+export const partnerFamilySponsorContactRules = {};
