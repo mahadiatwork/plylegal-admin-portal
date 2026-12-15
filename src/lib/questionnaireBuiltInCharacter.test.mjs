@@ -13,7 +13,7 @@ import { hydrateLegacyQuestionnaireDefinition } from './questionnaireLegacyProte
 const valueList = question => question.options.map(option => option.value);
 const byAnswerKey = page => new Map(page.questions.map(question => [question.answerKey, question]));
 const rowByAnswerKey = repeater => new Map(
-  repeater.metadata.fields.map(field => [field.answerKey, field])
+  repeater.metadata.fields.filter(field => field.answerKey).map(field => [field.answerKey, field])
 );
 
 function pageFor(visaType, route) {
@@ -154,6 +154,7 @@ test('legacy catalog hydration expands saved Character pages without changing th
   const saved = structuredClone(getBuiltInQuestionnaireDefinition({ visaType: 'partner' }));
   for (const page of saved.pages) page.metadata.legacyCatalogVersion = 3;
   const character = saved.pages.find(page => page.route === '/intake/partner/family-sponsor/character');
+  character.metadata.renderer = 'legacy';
   character.questions = character.questions.filter(question =>
     ['duties_description', 'details'].includes(question.answerKey)
   );

@@ -1,7 +1,7 @@
 /*
  * Partner "Family Sponsor" pages, rebuilt one page at a time for the dynamic renderer.
  * Each export below handles one page; all share the old date selector storage (day as a plain number,
- * month by name).
+ * month as a number: the old date selector only writes a month name when the saved value already was a name).
  */
 const FS = "/intake/partner/family-sponsor";
 export const PARTNER_FAMILY_SPONSOR_DETAILS_ROUTE = `${FS}/details`;
@@ -52,7 +52,7 @@ export function enrichPartnerFamilySponsorDetailsPage(page) {
 }
 
 export const partnerFamilySponsorDetailsRules = {
-  dateFormats: { "*": { day: "number", month: "name" } },
+  dateFormats: { "*": { day: "number", month: "number" } },
 };
 
 /* ---------------- Other Personal Details ----------------
@@ -825,5 +825,107 @@ export function enrichPartnerFamilySponsorTravelPage(page) {
 export const partnerFamilySponsorTravelRules = {
   defaults: { has_travel_history: "No" },
   fieldDefaults: { travel_history: { is_current_location: "No" } },
+  dateFormats: { "*": { day: "number", month: "number" } },
+};
+
+/* ---------------- Character ----------------
+ * Fourteen Yes/No declarations (all start on No). Each Yes opens its own list: offences ask for the country,
+ * "Date of Offence", the offence type and details; the military ones ask for the country, from/to dates and
+ * the type; the rest ask for the country, a date and details (national security and debts have no date).
+ * Every pop-up opens with "Sponsor: <name>" and the declaration. The old pop-ups stored the month as a number. */
+export const PARTNER_FAMILY_SPONSOR_CHARACTER_ROUTE = `${FS}/character`;
+const CHARACTER_INTRO = [
+  { type: "paragraph", text: "Provide character information for your Sponsor." },
+  { type: "paragraph", text: "If your Sponsor answers 'Yes' to any of the character declarations they must give all relevant details." },
+  { type: "list", lead: "If the matter relates to a criminal conviction, provide:", items: ["the date and nature of the offence", "full details of the sentence", "dates of any period of imprisonment or other detention."] },
+];
+const CHARACTER_DETAILS_PLACEHOLDER = "Please provide full details as requested in the instructions above...";
+const CHARACTER_OFFENCES = ["convicted_child_offence_details", "charged_child_offence_details", "convicted_general_offence_details", "charged_general_offence_details"];
+const CHARACTER_NO_DATE = ["national_security_risk_details", "outstanding_debts_details"];
+const DETAILS_COLUMN = { key: "details", label: "Give details" };
+
+function characterColumns(key) {
+  if (key === "military_training_details") {
+    return [{ key: "country_of_training", label: "Country of Training" }, { key: "date_from", label: "Date From", format: "groupedDate" }, { key: "date_to", label: "Date To", format: "groupedDateOrOngoing" }, DETAILS_COLUMN];
+  }
+  if (key === "military_service_details") {
+    return [{ key: "country_of_service", label: "Country of Service" }, { key: "date_from", label: "Date From", format: "groupedDate" }, { key: "date_to", label: "Date To", format: "groupedDateOrOngoing" }, DETAILS_COLUMN];
+  }
+  return [
+    { key: "country", label: "Country" },
+    ...(CHARACTER_NO_DATE.includes(key) ? [] : [{ key: "date", label: "Date", format: "groupedDate" }]),
+    ...(CHARACTER_OFFENCES.includes(key) ? [{ key: "offence_type", label: "Offence" }] : []),
+    DETAILS_COLUMN,
+  ];
+}
+
+export function enrichPartnerFamilySponsorCharacterPage(page) {
+  if (page.route !== PARTNER_FAMILY_SPONSOR_CHARACTER_ROUTE) return page;
+  const gateLabel = new Map(page.questions.map((question) => [question.answerKey, question.label]));
+  const questions = page.questions.map((question) => {
+    if (question.type !== "repeater" || !question.answerKey.endsWith("_details")) return question;
+    const gate = question.visibleIf?.[0]?.field;
+    const key = question.answerKey;
+    const fields = [
+      display(`${question.id}-sponsor`, "paragraph", "Sponsor: {sponsorName}"),
+      display(`${question.id}-note`, "paragraph", gateLabel.get(gate) || ""),
+    ];
+    question.metadata.fields.forEach((field) => {
+      switch (field.answerKey) {
+        case "country":
+        case "country_of_deployment":
+        case "country_of_service":
+        case "country_of_training":
+          fields.push({ ...field, placeholder: "Choose Country" });
+          break;
+        case "date":
+          fields.push(relabelDateGroup(field, CHARACTER_OFFENCES.includes(key) ? "Date of Offence" : "Date"));
+          break;
+        case "date_from":
+          fields.push(relabelDateGroup(field, "Date From"));
+          break;
+        case "date_to":
+          fields.push(relabelDateGroup(field, "Date To (leave blank if ongoing)"));
+          break;
+        case "training_type":
+        case "service_type":
+          fields.push({ ...field, placeholder: "Choose Type" });
+          break;
+        case "duties_description":
+          fields.push({ ...field, rows: 3 });
+          break;
+        case "details":
+          fields.push({ ...field, rows: 4, placeholder: CHARACTER_DETAILS_PLACEHOLDER });
+          break;
+        default:
+          fields.push(field);
+      }
+    });
+    return {
+      ...question,
+      metadata: {
+        ...question.metadata,
+        fields,
+        presentation: {
+          ...question.metadata.presentation,
+          hideLabel: true,
+          addLabel: "Add Details",
+          emptyMessage: "No entries added",
+          addDialogTitle: "Character details",
+          editDialogTitle: "Character details",
+          columns: characterColumns(key),
+        },
+      },
+    };
+  });
+  return { ...page, introBlocks: CHARACTER_INTRO, metadata: { ...page.metadata, originalIntroBlocks: CHARACTER_INTRO }, questions };
+}
+
+export const partnerFamilySponsorCharacterRules = {
+  defaults: Object.fromEntries([
+    "convicted_child_offence", "charged_child_offence", "convicted_general_offence", "charged_general_offence",
+    "acquitted_mental_illness", "removed_deported", "left_to_avoid_removal", "excluded_from_country", "war_crimes",
+    "national_security_risk", "outstanding_debts", "people_smuggling", "military_training", "military_service",
+  ].map((key) => [key, "no"])),
   dateFormats: { "*": { day: "number", month: "number" } },
 };

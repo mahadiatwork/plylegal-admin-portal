@@ -46,9 +46,9 @@ test("dates keep the old page's storage format", () => {
 });
 
 test("every other Partner page stays on the legacy renderer", () => {
-  assert.equal(partner.pages.filter((page) => page.metadata?.dynamicParity === "certified").length, 42);
+  assert.equal(partner.pages.filter((page) => page.metadata?.dynamicParity === "certified").length, 43);
   const rebuilt = [PARTNER_TRAVEL_HISTORY_ROUTE, ...sharedTemporaryWorkRoutes("partner")];
-  assert.ok(partner.pages.filter((page) => !rebuilt.includes(page.route) && page.metadata?.renderer === "legacy").length >= 4);
+  assert.ok(partner.pages.filter((page) => !rebuilt.includes(page.route) && page.metadata?.renderer === "legacy").length >= 3);
 });
 
 test("a saved legacy copy is promoted without losing the owner's wording", () => {
@@ -459,4 +459,21 @@ test("partner family sponsor travel opens the arrival date and visa list by visa
   assert.equal(fields.find((f) => f.answerKey === "country").required, true);
   assert.equal(q("travel_history").metadata.presentation.columns.length, 4);
   assert.ok(page.questions.some((item) => item.type === "heading" && item.label === "Travel History for {sponsorName}"));
+});
+
+test("partner family sponsor character starts every declaration on No and rebuilds each pop-up", () => {
+  const page = partner.pages.find((item) => item.route === "/intake/partner/family-sponsor/character");
+  assert.equal(page.metadata.dynamicParity, "certified");
+  assert.equal(page.introBlocks.length, 3);
+  assert.equal(page.introBlocks[2].items.length, 3);
+  const lists = page.questions.filter((q) => q.type === "repeater");
+  assert.equal(lists.length, 14);
+  const service = lists.find((q) => q.answerKey === "military_service_details");
+  assert.equal(service.metadata.fields[0].label, "Sponsor: {sponsorName}");
+  assert.equal(service.metadata.presentation.columns[0].label, "Country of Service");
+  assert.equal(service.metadata.fields.find((f) => f.answerKey === "date_to").label, "Date To (leave blank if ongoing)");
+  const offence = lists.find((q) => q.answerKey === "convicted_general_offence_details");
+  assert.equal(offence.metadata.fields.find((f) => f.answerKey === "date").label, "Date of Offence");
+  const debts = lists.find((q) => q.answerKey === "outstanding_debts_details");
+  assert.ok(!debts.metadata.presentation.columns.some((column) => column.key === "date"));
 });
