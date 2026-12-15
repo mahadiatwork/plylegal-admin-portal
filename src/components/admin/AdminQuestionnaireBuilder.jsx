@@ -1520,6 +1520,8 @@ function InlinePresentationEditor({ presentation = {}, onChange, structureLocked
                 <option value="travelRoute">Route: City, Country to City, Country</option>
                 <option value="slashDate">Date as 5/3/2027</option>
                 <option value="applicantDob">Applicant's date of birth</option>
+                <option value="monthDayYearOrOngoing">Date as "March 5, 1990", or "Ongoing" when empty</option>
+                <option value="relationshipPair">Two relationships: Friend / Cousin</option>
                 <option value="rowNumber">Position in the list (1, 2, 3)</option>
                 <option value="yesNoBoolean">Ticked = Yes, not ticked = No</option>
               </select>

@@ -46,9 +46,9 @@ test("dates keep the old page's storage format", () => {
 });
 
 test("every other Partner page stays on the legacy renderer", () => {
-  assert.equal(partner.pages.filter((page) => page.metadata?.dynamicParity === "certified").length, 31);
+  assert.equal(partner.pages.filter((page) => page.metadata?.dynamicParity === "certified").length, 33);
   const rebuilt = [PARTNER_TRAVEL_HISTORY_ROUTE, ...sharedTemporaryWorkRoutes("partner")];
-  assert.ok(partner.pages.filter((page) => !rebuilt.includes(page.route) && page.metadata?.renderer === "legacy").length >= 15);
+  assert.ok(partner.pages.filter((page) => !rebuilt.includes(page.route) && page.metadata?.renderer === "legacy").length >= 13);
 });
 
 test("a saved legacy copy is promoted without losing the owner's wording", () => {
@@ -310,4 +310,30 @@ test("partner current relationship and relationship details use Yes/No radios, o
   assert.equal(q(details, "genuine_ongoing_de_facto").type, "radio");
   assert.equal(q(details, "financial_aspects").rows, 6);
   assert.equal(q(details, "financial_aspects").metadata.validation.rules[0].id, "atLeastOneWhenEquals");
+});
+
+test("partner previous relationships and supporting witnesses keep the old pop-ups, tables and checks", () => {
+  const prev = partner.pages.find((item) => item.route === "/intake/partner/relationships/previous-relationships");
+  const wit = partner.pages.find((item) => item.route === "/intake/partner/relationships/supporting-witnesses");
+  assert.equal(prev.metadata.dynamicParity, "certified");
+  assert.equal(wit.metadata.dynamicParity, "certified");
+  assert.equal(prev.questions[0].type, "radio");
+  const list = prev.questions[1];
+  assert.deepEqual(list.metadata.presentation.columns.map((c) => c.label), ["Name", "Date of Birth", "Type of Relationship", "Date Ceased"]);
+  assert.equal(list.metadata.presentation.columns[3].format, "monthDayYearOrOngoing");
+  assert.equal(list.metadata.presentation.addDialogTitle, "Previous Relationship");
+  assert.ok(list.metadata.fields.some((f) => f.label === "Date Relationship Ceased (leave blank if ongoing)"));
+  assert.equal(list.metadata.fields.find((f) => f.answerKey === "number_of_children").inputType, "number");
+  const witnesses = wit.questions[0];
+  assert.deepEqual(witnesses.metadata.fields.filter((f) => f.type === "heading").map((f) => f.label), [
+    "Personal Details",
+    "How does this Supporting Witness know the Main Applicant ({mainApplicantName}) and {spouseName}?",
+    "Telephone and Email Contact",
+    "Residential Address",
+  ]);
+  assert.equal(witnesses.metadata.presentation.columns[2].format, "relationshipPair");
+  const code = witnesses.metadata.fields.find((f) => f.answerKey === "mobile_phone_country_code");
+  assert.equal(code.optionsSource, "countryCodes");
+  assert.equal(code.metadata.rowGroup, "mobile");
+  assert.deepEqual(witnesses.metadata.validation.rules.map((r) => r.id), ["minimumRows", "emailFormat"]);
 });
