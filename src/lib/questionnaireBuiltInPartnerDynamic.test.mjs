@@ -46,9 +46,9 @@ test("dates keep the old page's storage format", () => {
 });
 
 test("every other Partner page stays on the legacy renderer", () => {
-  assert.equal(partner.pages.filter((page) => page.metadata?.dynamicParity === "certified").length, 34);
+  assert.equal(partner.pages.filter((page) => page.metadata?.dynamicParity === "certified").length, 35);
   const rebuilt = [PARTNER_TRAVEL_HISTORY_ROUTE, ...sharedTemporaryWorkRoutes("partner")];
-  assert.ok(partner.pages.filter((page) => !rebuilt.includes(page.route) && page.metadata?.renderer === "legacy").length >= 12);
+  assert.ok(partner.pages.filter((page) => !rebuilt.includes(page.route) && page.metadata?.renderer === "legacy").length >= 11);
 });
 
 test("a saved legacy copy is promoted without losing the owner's wording", () => {
@@ -350,4 +350,19 @@ test("partner family sponsor details keeps the sponsor question, personal detail
   assert.equal(byKey("birth").label, "Date of Birth");
   assert.equal(byKey("birth").placeholder, undefined);
   assert.ok(page.questions.some((q) => q.type === "heading" && q.label === "Personal Details"));
+});
+
+test("partner family sponsor other names shows the list after Yes and the evidence only after Yes", () => {
+  const page = partner.pages.find((item) => item.route === "/intake/partner/family-sponsor/other");
+  assert.equal(page.metadata.dynamicParity, "certified");
+  assert.equal(page.introBlocks.length, 1);
+  const list = page.questions.find((q) => q.answerKey === "other_names");
+  assert.deepEqual(list.visibleIf, [{ field: "has_other_names", op: "equals", value: "yes" }]);
+  assert.match(list.description, /including names before marriage$/);
+  assert.equal(list.metadata.presentation.columns.length, 3);
+  assert.equal(list.metadata.presentation.addDialogTitle, "Other Name");
+  const field = (key) => list.metadata.fields.find((f) => f.answerKey === key);
+  assert.deepEqual(field("evidence_type").visibleIf, [{ field: "has_evidence", op: "equals", value: "yes" }]);
+  assert.equal(field("issuing_country").placeholder, "Choose country");
+  assert.ok(list.metadata.fields.some((f) => f.type === "heading" && f.label === "Other Name Evidence"));
 });
