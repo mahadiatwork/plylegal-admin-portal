@@ -258,7 +258,7 @@ test('legacy wording edits include nested row labels while live answer structure
   const source = normalizeQuestionnaireDefinition(questionnaireBuiltInTemplates.find(definition => definition.id === 'built-in-temporary-work-186'));
   const edited = structuredClone(source);
   // A 186 page that has not been rebuilt yet, so it is still structure-locked.
-  const page = edited.pages.find(page => page.route.endsWith('/spouse-partner/education'));
+  const page = edited.pages.find(page => page.route.endsWith('/non-migrating'));
   page.questions[0].label = 'Updated question wording';
   const record = page.questions.find(question => question.metadata?.fields?.length);
   record.metadata.fields[0].label = 'Updated record field wording';
@@ -300,4 +300,15 @@ test('copy edits cannot give the same ambiguous static label conflicting wording
   assert.ok(duplicate);
   duplicate.label = 'Conflicting wording for one occurrence';
   assert.ok(getLegacyQuestionnairePublishIssues(template).some(issue => issue.includes('same revised wording')));
+});
+
+test('186 spouse education and language use the flexible renderer with the main applicant defaults', () => {
+  const template = getBuiltInQuestionnaireDefinition({ visaType: 'temporary-work', visaContext: '186' });
+  for (const suffix of ['education', 'language']) {
+    const page = template.pages.find(candidate => candidate.route.endsWith(`/spouse-partner/${suffix}`));
+    assert.equal(page.metadata.dynamicParity, 'certified');
+    assert.notEqual(page.metadata.renderer, 'legacy');
+  }
+  const education = template.pages.find(candidate => candidate.route.endsWith('/spouse-partner/education'));
+  assert.equal(education.questions.find(question => question.answerKey === 'has_secondary_education').defaultValue, 'no');
 });

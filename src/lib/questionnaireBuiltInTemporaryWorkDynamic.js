@@ -205,6 +205,17 @@ export const TEMPORARY_WORK_PARITY_RULES = {
     fieldDefaults: { languages: { is_main_language: "no" } },
     dateFormats: { "*": { day: "padded" } },
   },
+  // 186 only: the spouse/partner pages ask exactly what the main applicant pages ask, with the same defaults.
+  [`${TW}/spouse-partner/education`]: {
+    defaults: { has_secondary_education: "no" },
+    fieldDefaults: { education_history: { is_highest_qualification: "no" } },
+    dateFormats: { "*": { day: "padded" } },
+  },
+  [`${TW}/spouse-partner/language`]: {
+    defaults: { is_english_main_language: "no", has_english_test: "no", studied_in_english: "no" },
+    fieldDefaults: { languages: { is_main_language: "no" } },
+    dateFormats: { "*": { day: "padded" } },
+  },
 };
 
 /** Routes whose dynamic rendering passed the Client Portal parity suite, per visa context. */
@@ -225,13 +236,14 @@ const TEMPORARY_WORK_482_CONTENT_ROUTES = [
 // identical in both questionnaires (same answer keys, types, required flags and choices), so the
 // 482 rules apply unchanged. Employment is also included: 186's only differences are the extra
 // "visa held" field (shown for Australia, never required) and the 10-year wording, both already
-// in the 186 questions. The two 186-only spouse pages (education and language) have no 482
-// equivalent and are certified one at a time.
+// in the 186 questions. The two 186-only spouse pages (education and language) ask the same questions as the
+// main applicant pages and use the same rules.
 // The Client Portal parity suite must pass for the 186 context before this is merged to live.
 const TEMPORARY_WORK_186_CONTENT_ROUTES = [
   "main-applicant/details", "main-applicant/identity", "main-applicant/contact-details", "main-applicant/employment",
   "main-applicant/other", "main-applicant/education", "main-applicant/skills", "main-applicant/language",
   "spouse-partner/details", "spouse-partner/identity", "spouse-partner/other-details",
+  "spouse-partner/education", "spouse-partner/language",
   "children/child-profile/details", "children/child-profile/identity", "children/child-profile/other", "children/child-profile/custody",
   "non-migrating/member-profile/details", "non-migrating/member-profile/passport", "non-migrating/member-profile/identity",
   "non-migrating/member-profile/other-names", "non-migrating/member-profile/citizenship", "non-migrating/member-profile/health",
