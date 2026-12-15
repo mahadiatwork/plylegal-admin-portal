@@ -46,9 +46,9 @@ test("dates keep the old page's storage format", () => {
 });
 
 test("every other Partner page stays on the legacy renderer", () => {
-  assert.equal(partner.pages.filter((page) => page.metadata?.dynamicParity === "certified").length, 28);
+  assert.equal(partner.pages.filter((page) => page.metadata?.dynamicParity === "certified").length, 29);
   const rebuilt = [PARTNER_TRAVEL_HISTORY_ROUTE, ...sharedTemporaryWorkRoutes("partner")];
-  assert.ok(partner.pages.filter((page) => !rebuilt.includes(page.route) && page.metadata?.renderer === "legacy").length >= 18);
+  assert.ok(partner.pages.filter((page) => !rebuilt.includes(page.route) && page.metadata?.renderer === "legacy").length >= 17);
 });
 
 test("a saved legacy copy is promoted without losing the owner's wording", () => {
@@ -276,4 +276,22 @@ test("partner health keeps the old question order, sentences and No defaults", (
   assert.equal(exams.metadata.presentation.dialogSubtitle, exams.description);
   assert.match(page.questions.find((q) => q.answerKey === "health_conditions_details").description, /Conditions to report: Blood disorder/);
   assert.match(page.questions.find((q) => q.answerKey === "medical_condition").description, /^Health conditions: blood disorder; cancer/);
+});
+
+test("partner additional contacts keeps the old order, required answers, phone rows and notes box", () => {
+  const page = partner.pages.find((item) => item.route === "/intake/partner/all-applicants/contacts");
+  assert.equal(page.metadata.dynamicParity, "certified");
+  assert.deepEqual(page.questions.map((q) => q.answerKey), ["has_family_in_australia", "family_in_australia", "contacts_note"]);
+  assert.equal(page.questions[2].type, "textarea");
+  const list = page.questions[1];
+  assert.deepEqual(list.visibleIf, [{ field: "has_family_in_australia", op: "equals", value: "Yes" }]);
+  const field = (key) => list.metadata.fields.find((f) => f.answerKey === key);
+  assert.equal(field("family_name").required, true);
+  assert.equal(field("gender").required, false);
+  assert.equal(field("residential_country").required, true);
+  assert.equal(field("phone_country_code_hours").optionsSource, "countryCodes");
+  assert.equal(field("phone_country_code_hours").metadata.rowGroup, "after_hours");
+  assert.equal(field("phone_number_mobile").placeholder, "Number");
+  assert.deepEqual(list.metadata.fields.filter((f) => f.type === "heading").map((f) => f.label), ["Personal Details", "Contact Information", "Residential Address"]);
+  assert.equal(list.metadata.validation.rules[0].id, "emailFormat");
 });
