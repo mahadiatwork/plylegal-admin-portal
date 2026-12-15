@@ -46,9 +46,9 @@ test("dates keep the old page's storage format", () => {
 });
 
 test("every other Partner page stays on the legacy renderer", () => {
-  assert.equal(partner.pages.filter((page) => page.metadata?.dynamicParity === "certified").length, 36);
+  assert.equal(partner.pages.filter((page) => page.metadata?.dynamicParity === "certified").length, 37);
   const rebuilt = [PARTNER_TRAVEL_HISTORY_ROUTE, ...sharedTemporaryWorkRoutes("partner")];
-  assert.ok(partner.pages.filter((page) => !rebuilt.includes(page.route) && page.metadata?.renderer === "legacy").length >= 10);
+  assert.ok(partner.pages.filter((page) => !rebuilt.includes(page.route) && page.metadata?.renderer === "legacy").length >= 9);
 });
 
 test("a saved legacy copy is promoted without losing the owner's wording", () => {
@@ -380,4 +380,16 @@ test("partner family sponsor identity shows each list after Yes and keeps name c
   assert.deepEqual(fields.find((f) => f.answerKey === "family_name").visibleIf, [{ field: "name", op: "notExists" }]);
   assert.deepEqual(fields.find((f) => f.answerKey === "original_date").visibleIf, [{ field: "is_original_date", op: "equals", value: "No" }]);
   assert.equal(q("citizenships").metadata.presentation.columns.length, 4);
+});
+
+test("partner family sponsor family lists the sponsor's relatives with the sentence above the list", () => {
+  const page = partner.pages.find((item) => item.route === "/intake/partner/family-sponsor/family");
+  assert.equal(page.metadata.dynamicParity, "certified");
+  assert.equal(page.introBlocks.length, 0);
+  const list = page.questions.find((q) => q.answerKey === "family_members");
+  assert.equal(list.label, "Family Members for {sponsorName}");
+  assert.match(list.description, /including if they are deceased\)$/);
+  assert.equal(list.metadata.presentation.columns.length, 3);
+  assert.ok(list.metadata.fields.some((f) => f.type === "heading" && f.label === "Personal Details"));
+  assert.equal(list.metadata.fields.find((f) => f.answerKey === "relationship").label, "This person is {sponsorName}'s:");
 });

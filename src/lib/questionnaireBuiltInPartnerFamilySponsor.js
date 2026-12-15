@@ -279,3 +279,60 @@ export const partnerFamilySponsorIdentityRules = {
   fieldDefaults: { citizenships: { still_citizen: "Yes" }, passports: { is_original_date: "Yes" } },
   dateFormats: { "*": { day: "number", month: "number" } },
 };
+
+/* ---------------- Family ----------------
+ * One list, "Family Members for <sponsor>", with its sentence directly above it (the old page had no
+ * introduction). The pop-up opens with a "Personal Details" heading, asks for the name, gender (nothing
+ * pre-selected), date of birth and "This person is <sponsor>'s:". The old pop-up stored the month as a number. */
+export const PARTNER_FAMILY_SPONSOR_FAMILY_ROUTE = `${FS}/family`;
+
+export function enrichPartnerFamilySponsorFamilyPage(page) {
+  if (page.route !== PARTNER_FAMILY_SPONSOR_FAMILY_ROUTE) return page;
+  const sentence = "Enter details of all your Family Sponsor's Parents, Siblings and Children (including if they are deceased)";
+  const questions = page.questions.map((question) => {
+    if (question.answerKey !== "family_members") return question;
+    const fields = [display(`${question.id}-personal-heading`, "heading", "Personal Details")];
+    question.metadata.fields.forEach((field) => {
+      switch (field.answerKey) {
+        case "gender":
+          fields.push(relabel(field, "Gender"));
+          break;
+        case "birth":
+          fields.push(relabelDateGroup(field, "Date of Birth"));
+          break;
+        case "relationship":
+          fields.push(relabel(field, "This person is {sponsorName}'s:", { placeholder: "Choose Relationship Type" }));
+          break;
+        default:
+          fields.push(field);
+      }
+    });
+    return {
+      ...relabel(question, "Family Members for {sponsorName}"),
+      description: sentence,
+      metadata: {
+        ...question.metadata,
+        originalDescription: sentence,
+        fields,
+        presentation: {
+          ...question.metadata.presentation,
+          hideLabel: false,
+          addLabel: "Add",
+          emptyMessage: "No entries added",
+          addDialogTitle: "Family Member",
+          editDialogTitle: "Family Member",
+          columns: [
+            { key: "family_name", label: "Name", format: "fullName" },
+            { key: "birth", label: "Date of Birth", format: "monthDayYear" },
+            { key: "relationship", label: "Relationship" },
+          ],
+        },
+      },
+    };
+  });
+  return { ...page, introBlocks: [], metadata: { ...page.metadata, originalIntroBlocks: [] }, questions };
+}
+
+export const partnerFamilySponsorFamilyRules = {
+  dateFormats: { "*": { day: "number", month: "number" } },
+};
