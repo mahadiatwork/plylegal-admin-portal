@@ -46,9 +46,9 @@ test("dates keep the old page's storage format", () => {
 });
 
 test("every other Partner page stays on the legacy renderer", () => {
-  assert.equal(partner.pages.filter((page) => page.metadata?.dynamicParity === "certified").length, 26);
+  assert.equal(partner.pages.filter((page) => page.metadata?.dynamicParity === "certified").length, 27);
   const rebuilt = [PARTNER_TRAVEL_HISTORY_ROUTE, ...sharedTemporaryWorkRoutes("partner")];
-  assert.ok(partner.pages.filter((page) => !rebuilt.includes(page.route) && page.metadata?.renderer === "legacy").length >= 20);
+  assert.ok(partner.pages.filter((page) => !rebuilt.includes(page.route) && page.metadata?.renderer === "legacy").length >= 19);
 });
 
 test("a saved legacy copy is promoted without losing the owner's wording", () => {
@@ -250,4 +250,15 @@ test("partner spouse identity uses the same identity document layout as the main
   assert.equal(passports.label, "Passports/Travel Documents");
   assert.deepEqual(page.questions.find((q) => q.answerKey === "other_identity_documents").metadata.presentation.columns.map((c) => c.label), ["Type", "Family name", "Given names", "ID number", "Country"]);
   assert.ok(page.questions.some((q) => q.type === "heading" && q.label === "National Identity Document"));
+});
+
+test("partner spouse details keeps the migration section, the import card and the citizenship rules", () => {
+  const page = partner.pages.find((item) => item.route === "/intake/partner/spouse-partner/details");
+  assert.equal(page.metadata.dynamicParity, "certified");
+  assert.equal(page.metadata.crmImport.source, "spouseDependent");
+  const byKey = (key) => page.questions.find((q) => q.answerKey === key);
+  assert.deepEqual(byKey("intending_to_migrate").options.map((o) => o.value), ["Yes", "No", "Other - they are my Sponsor"]);
+  assert.equal(byKey("suburb_of_birth").label, "Suburb of Birth");
+  assert.equal(byKey("country_of_residence").placeholder, "Choose Country");
+  assert.equal(byKey("citizenships").validation.rules.length, 2);
 });
