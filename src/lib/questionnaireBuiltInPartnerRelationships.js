@@ -9,7 +9,7 @@
  *    commit to a shared life together to the exclusion of all others?"); Number of Children is a number box;
  *    the old checks asked for details, the first-met date and the location with their own messages,
  *  - Relationship Details: "Yes" needed at least one of the five detail boxes filled in, and the boxes are six lines tall.
- * The old date selector stored the day as a plain number and the month by name.
+ * The old date selector stored the day and the month as plain numbers (January is "1").
  */
 export const PARTNER_CURRENT_RELATIONSHIP_ROUTE = "/intake/partner/relationships/current-relationship";
 export const PARTNER_RELATIONSHIP_DETAILS_ROUTE = "/intake/partner/relationships/relationship-details";
@@ -100,8 +100,8 @@ export function enrichPartnerRelationshipDetailsPage(page) {
 export const partnerCurrentRelationshipRules = {
   // The old page started every Yes/No question on "No".
   defaults: Object.fromEntries(CURRENT_YES_NO.map((key) => [key, "No"])),
-  // Day as a plain number, month by name.
-  dateFormats: { "*": { day: "number", month: "name" } },
+  // Day and month as plain numbers (the old date selector stores "1" for January).
+  dateFormats: { "*": { day: "number", month: "number" } },
 };
 
 export const partnerRelationshipDetailsRules = {

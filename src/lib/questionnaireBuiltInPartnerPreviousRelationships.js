@@ -192,10 +192,10 @@ export function enrichPartnerSupportingWitnessesPage(page) {
 
 export const partnerPreviousRelationshipsRules = {
   defaults: { applicant_previous_relationships: "No", spouse_previous_relationships: "No" },
-  // Day as a plain number, month by name (the old date selector).
-  dateFormats: { "*": { day: "number", month: "name" } },
+  // Day and month as plain numbers (the old date selector stores "1" for January).
+  dateFormats: { "*": { day: "number", month: "number" } },
 };
 
 export const partnerSupportingWitnessesRules = {
-  dateFormats: { "*": { day: "number", month: "name" } },
+  dateFormats: { "*": { day: "number", month: "number" } },
 };

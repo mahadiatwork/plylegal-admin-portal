@@ -130,6 +130,6 @@ export function enrichPartnerCharacterPage(page) {
 }
 
 export const partnerCharacterRules = {
-  // The old pop-ups saved plain day numbers ("5") and month names ("March").
-  dateFormats: { "*": { day: "number", month: "name" } },
+  // The old Partner pop-ups saved the day with a leading zero ("05") and the month by name ("March").
+  dateFormats: { "*": { day: "padded", month: "name" } },
 };
