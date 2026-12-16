@@ -1475,7 +1475,7 @@ export function assertQuestionnaireDefinitionStructureEditable(current, next, op
     const before = JSON.stringify(canonicalStructure(structuralPage(applyQuestionRemovalsToBaseline(page, candidate))));
     const after = JSON.stringify(canonicalStructure(structuralPage(candidate)));
     if (before !== after) {
-      issues.push(`${page.title}: this page hasn't been rebuilt in the new system yet, so its questions and answer types can't be changed. You can still edit wording and choices.`);
+      issues.push(`${page.title}: ${/-workflow-(start|profile|other-family)$/.test(String(page.metadata?.builtInPageId || "")) ? "this is a core page the client portal needs in its current layout, so its questions and answer types can't be changed" : "this page hasn't been rebuilt in the new system yet, so its questions and answer types can't be changed"}. You can still edit wording and choices.`);
     }
   });
   if (issues.length) throw new QuestionnaireDefinitionValidationError(issues);

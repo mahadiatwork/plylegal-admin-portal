@@ -2407,6 +2407,13 @@ const FOLLOW_UP_TRIGGER_TYPES = new Set(["yesNo", "radio", "select", "checkbox"]
 // Triggers with more choices than this list only the answers that already have follow-ups.
 const FOLLOW_UP_ALL_BRANCHES_LIMIT = 4;
 const STRUCTURE_LOCKED_MESSAGE = "This page hasn't been rebuilt in the new system yet, so you can change its wording and choices but not its layout. To add or move questions, ask your developer to rebuild this page.";
+const CORE_PAGE_LOCKED_MESSAGE = "This is a core page that the client portal needs in its current layout. You can change its wording and choices, but not add, move or remove its questions.";
+// Start, Included Applicants and Other Family are fixed on purpose; every other locked page is simply not rebuilt yet.
+function structureLockedMessage(page) {
+  return /-workflow-(start|profile|other-family)$/.test(String(page?.metadata?.builtInPageId || ""))
+    ? CORE_PAGE_LOCKED_MESSAGE
+    : STRUCTURE_LOCKED_MESSAGE;
+}
 
 /** Answers a follow-up rule can name. Choices loaded at run time (optionsSource) cannot be listed. */
 function getTriggerChoices(question) {
@@ -4025,7 +4032,7 @@ export default function AdminQuestionnaireBuilder({
   function updateActiveQuestionStructure(updater) {
     if (!activeQuestion) return;
     if (builtInLegacyStructureIsLocked(activePage)) {
-      setError(STRUCTURE_LOCKED_MESSAGE);
+      setError(structureLockedMessage(activePage));
       return;
     }
     updateActivePage((currentPage) => {
@@ -4210,7 +4217,7 @@ export default function AdminQuestionnaireBuilder({
   function addQuestionAt(insertIndex = activePage?.questions?.length || 0, openEditor = false) {
     if (!activePage) return;
     if (builtInLegacyStructureIsLocked(activePage)) {
-      setError(STRUCTURE_LOCKED_MESSAGE);
+      setError(structureLockedMessage(activePage));
       return;
     }
     const existingIds = new Set();
@@ -4261,7 +4268,7 @@ export default function AdminQuestionnaireBuilder({
   function addContentItemAt(insertIndex, kind) {
     if (!activePage) return;
     if (builtInLegacyStructureIsLocked(activePage)) {
-      setError(STRUCTURE_LOCKED_MESSAGE);
+      setError(structureLockedMessage(activePage));
       return;
     }
     const existingIds = new Set();
@@ -4422,7 +4429,7 @@ export default function AdminQuestionnaireBuilder({
 
   function moveQuestion(direction) {
     if (builtInLegacyStructureIsLocked(activePage)) {
-      setError(STRUCTURE_LOCKED_MESSAGE);
+      setError(structureLockedMessage(activePage));
       return;
     }
     const nextIndex = activeQuestionIndex + direction;
@@ -4671,7 +4678,7 @@ export default function AdminQuestionnaireBuilder({
 
   function followUpStructureIsLocked() {
     if (!builtInLegacyStructureIsLocked(activePage)) return false;
-    setError(STRUCTURE_LOCKED_MESSAGE);
+    setError(structureLockedMessage(activePage));
     return true;
   }
 
