@@ -10,7 +10,6 @@ import { formatVisaApplicationType } from "@/lib/visaDisplay";
 import AdminSessionMonitor from "@/components/admin/AdminSessionMonitor";
 import AdminAccountMenu from "@/components/admin/AdminAccountMenu";
 import { useAdminSession } from "@/components/admin/AdminSessionContext";
-import { canAccessQuestionnaireBuilder } from "@/lib/adminRoles";
 import { MatterDataProvider } from "@/components/matter/MatterDataContext";
 import MatterTabLoadingState from "@/components/matter/MatterTabLoadingState";
 
@@ -228,9 +227,6 @@ export default function MatterLayout({ children }) {
   const tabs = [
     { href: `/matter/${canonicalMatterId}/questionnaire`, label: "Client answers" },
     { href: `/matter/${canonicalMatterId}/resources`, label: "Resources" },
-    ...(canAccessQuestionnaireBuilder(user?.role)
-      ? [{ href: `/matter/${canonicalMatterId}/questionnaire-builder`, label: "Questionnaire builder" }]
-      : []),
   ];
 
   return (
