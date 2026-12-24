@@ -919,6 +919,49 @@ function WorkflowPagePreview({ page }) {
   return null;
 }
 
+function IntroListEditor({ page, canRestructure, onChange }) {
+  const blocks = page?.introBlocks || [];
+  const listIndexes = blocks.map((block, index) => (block?.type === "list" ? index : -1)).filter((index) => index >= 0);
+  if (!listIndexes.length) return null;
+  const updateBlock = (index, patch) => onChange(blocks.map((block, i) => (i === index ? { ...block, ...patch } : block)));
+  return (
+    <div className="space-y-4 md:col-span-2">
+      {listIndexes.map((blockIndex, listNumber) => {
+        const block = blocks[blockIndex];
+        const items = block.items || [];
+        return (
+          <div key={`intro-list-${blockIndex}`} className="space-y-3 rounded-xl border border-[#d7e4de] bg-white p-4">
+            <div className="flex items-center justify-between gap-3">
+              <p className="text-sm font-semibold text-[#24453b]">Bullet list{listIndexes.length > 1 ? ` ${listNumber + 1}` : ""}</p>
+              {canRestructure ? (
+                <Button type="button" variant="ghost" size="sm" className="text-red-600 hover:bg-red-50" onClick={() => onChange(blocks.filter((_, i) => i !== blockIndex))}><Trash2 className="h-4 w-4" />Remove whole list</Button>
+              ) : null}
+            </div>
+            <div className="space-y-2">
+              <FieldLabel htmlFor={`intro-list-${blockIndex}-lead`}>Text above the bullets</FieldLabel>
+              <Input id={`intro-list-${blockIndex}-lead`} className={inputClassName} value={block.lead || ""} onChange={(event) => updateBlock(blockIndex, { lead: event.target.value })} />
+            </div>
+            <div className="space-y-2">
+              <FieldLabel>Bullet points</FieldLabel>
+              {items.map((item, itemIndex) => (
+                <div key={`${blockIndex}-${itemIndex}`} className="flex items-start gap-2">
+                  <Textarea rows={2} className="border-[#cddbd5] bg-white" aria-label={`Bullet point ${itemIndex + 1}`} value={item} onChange={(event) => updateBlock(blockIndex, { items: items.map((value, i) => (i === itemIndex ? event.target.value : value)) })} />
+                  {canRestructure ? (
+                    <Button type="button" variant="ghost" size="icon" className="text-red-600 hover:bg-red-50" aria-label={`Remove bullet point ${itemIndex + 1}`} onClick={() => updateBlock(blockIndex, { items: items.filter((_, i) => i !== itemIndex) })}><Trash2 /></Button>
+                  ) : null}
+                </div>
+              ))}
+              {canRestructure ? (
+                <Button type="button" variant="outline" size="sm" onClick={() => updateBlock(blockIndex, { items: [...items, ""] })}><Plus className="h-4 w-4" />Add bullet point</Button>
+              ) : <p className="text-xs text-[#71857d]">Bullets can be reworded here. They can be added or removed once this page has been rebuilt.</p>}
+            </div>
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+
 function WorkflowPageContentEditor({ page, onChange }) {
   const workflowPage = page?.metadata?.workflowPage;
   const paragraphLabels = WORKFLOW_PARAGRAPH_LABELS[workflowPage] || [];
@@ -6065,7 +6108,7 @@ export default function AdminQuestionnaireBuilder({
                                       }))}
                                     />
                                   ) : (
-                                    <div className="space-y-2"><FieldLabel htmlFor="proposed-page-intro">Section description</FieldLabel><Textarea id="proposed-page-intro" rows={3} className="border-[#cddbd5] bg-white" disabled={legacyPage && !activePage.metadata?.originalIntroBlocks?.length} value={getIntroText(activePage)} onChange={(event) => updateActivePage((page) => setIntroText(page, event.target.value))} /></div>
+                                    <div className="space-y-2"><FieldLabel htmlFor="proposed-page-intro">Section description</FieldLabel><Textarea id="proposed-page-intro" rows={3} className="border-[#cddbd5] bg-white" disabled={legacyPage && !activePage.metadata?.originalIntroBlocks?.length} value={getIntroText(activePage)} onChange={(event) => updateActivePage((page) => setIntroText(page, event.target.value))} /><IntroListEditor page={activePage} canRestructure={!legacyPage} onChange={(introBlocks) => updateActivePage((page) => ({ ...page, introBlocks }))} /></div>
                                   )}
                                   <details className="group/settings">
                                     <summary className="flex cursor-pointer list-none items-center gap-2 text-xs font-semibold text-[#45685d]"><Settings2 className="h-4 w-4" />Route and storage settings<ChevronRight className="h-4 w-4 transition group-open/settings:rotate-90" /></summary>
@@ -6411,7 +6454,7 @@ export default function AdminQuestionnaireBuilder({
                             <div className="mb-4 flex items-center justify-between"><div><h3 className="font-semibold text-[#24453b]">Section details</h3><p className="mt-1 text-xs text-[#71857d]">Order {activePageIndex + 1} of {definition.pages.length}</p></div><div className="flex gap-1"><Button type="button" variant="ghost" size="icon" disabled={isBusy || !canMoveActivePage(-1)} onClick={() => movePage(-1)} aria-label="Move section up"><ArrowUp /></Button><Button type="button" variant="ghost" size="icon" disabled={isBusy || !canMoveActivePage(1)} onClick={() => movePage(1)} aria-label="Move section down"><ArrowDown /></Button><Button type="button" variant="ghost" size="icon" className="text-red-600 hover:bg-red-50" disabled={isBusy} onClick={deletePage} aria-label="Delete section"><Trash2 /></Button></div></div>
                             <div className="grid gap-4 md:grid-cols-2">
                               <div className="space-y-2 md:col-span-2"><FieldLabel htmlFor="page-title">Section title</FieldLabel><Input id="page-title" className={inputClassName} value={activePage.title} onChange={(event) => updatePageField("title", event.target.value)} /></div>
-                              <div className="space-y-2 md:col-span-2"><FieldLabel htmlFor="page-intro">Intro text</FieldLabel><Textarea id="page-intro" rows={3} className="border-[#d7e4de] bg-white" disabled={legacyPage && !activePage.metadata?.originalIntroBlocks?.length} value={getIntroText(activePage)} onChange={(event) => updateActivePage((page) => setIntroText(page, event.target.value))} /></div>
+                              <div className="space-y-2 md:col-span-2"><FieldLabel htmlFor="page-intro">Intro text</FieldLabel><Textarea id="page-intro" rows={3} className="border-[#d7e4de] bg-white" disabled={legacyPage && !activePage.metadata?.originalIntroBlocks?.length} value={getIntroText(activePage)} onChange={(event) => updateActivePage((page) => setIntroText(page, event.target.value))} /><IntroListEditor page={activePage} canRestructure={!legacyPage} onChange={(introBlocks) => updateActivePage((page) => ({ ...page, introBlocks }))} /></div>
                               <details className="group md:col-span-2">
                                 <summary className="flex cursor-pointer list-none items-center gap-2 text-sm font-semibold text-[#45685d]"><Settings2 className="h-4 w-4" />Route and storage settings<ChevronRight className="h-4 w-4 transition group-open:rotate-90" /></summary>
                                 <div className="mt-4 grid gap-4 md:grid-cols-2">
@@ -6995,9 +7038,9 @@ export default function AdminQuestionnaireBuilder({
                         ) : null}
                         <div className="space-y-2 md:col-span-2">
                           <FieldLabel htmlFor="page-intro" hint="first paragraph">Intro text</FieldLabel>
-                          <Textarea id="page-intro" rows={3} className="border-[#d7e4de] bg-white" disabled={legacyPage && !activePage.metadata.originalIntroBlocks?.length} value={getIntroText(activePage)} onChange={(event) => updateActivePage((page) => setIntroText(page, event.target.value))} />
-                          {!embeddedInMatter && activePage.introBlocks?.some((block) => block.type !== "paragraph") ? (
-                            <p className="text-xs text-[#71857d]">Lists and additional intro blocks are preserved and can be edited in Advanced JSON.</p>
+                          <Textarea id="page-intro" rows={3} className="border-[#d7e4de] bg-white" disabled={legacyPage && !activePage.metadata.originalIntroBlocks?.length} value={getIntroText(activePage)} onChange={(event) => updateActivePage((page) => setIntroText(page, event.target.value))} /><IntroListEditor page={activePage} canRestructure={!legacyPage} onChange={(introBlocks) => updateActivePage((page) => ({ ...page, introBlocks }))} />
+                          {!embeddedInMatter && activePage.introBlocks?.some((block) => block.type !== "paragraph" && block.type !== "list") ? (
+                            <p className="text-xs text-[#71857d]">Other intro blocks are preserved and can be edited in Advanced JSON.</p>
                           ) : null}
                         </div>
                       </div>
