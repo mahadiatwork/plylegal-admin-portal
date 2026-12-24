@@ -727,6 +727,26 @@ function audienceLabel(definition) {
   return [definition?.visaType || "No visa type", contexts.length ? contexts.join(", ") : "All contexts"].join(" · ");
 }
 
+function formatDefinitionStamp(value) {
+  const time = Date.parse(value || "");
+  if (!time) return "";
+  return new Date(time).toLocaleString("en-AU", { day: "numeric", month: "short", year: "numeric", hour: "numeric", minute: "2-digit" });
+}
+
+function DefinitionStamps({ definition }) {
+  const version = Number.isInteger(definition?.revision) && definition.revision > 0 ? definition.revision : null;
+  const created = formatDefinitionStamp(definition?.createdAt);
+  const modified = formatDefinitionStamp(definition?.updatedAt);
+  if (!version && !created && !modified) return null;
+  return (
+    <span className="mt-1 block space-y-0.5 text-xs text-[#71857d]" data-testid="questionnaire-stamps">
+      {version ? <span className="block">Version {version}</span> : null}
+      {created ? <span className="block">Created {created}</span> : null}
+      {modified ? <span className="block">Last modified {modified}</span> : null}
+    </span>
+  );
+}
+
 function visaTypeLabel(definition) {
   if (definition?.visaType === "partner") return "Partner Visa (820 / 801 / 309 / 100)";
   return getDefinitionMatterTypeOption(definition)?.label
@@ -5673,6 +5693,7 @@ export default function AdminQuestionnaireBuilder({
                     <div className={isGrid ? "mt-4" : "mt-2 sm:mt-0"}>
                       <StatusBadge status={entry.source === "builtIn" ? "template" : item.status} />
                       <span className="mt-2 block text-xs text-[#71857d]">{counts.pageCount} sections · {counts.questionCount} questions</span>
+                      <DefinitionStamps definition={item} />
                     </div>
                     <span className={`items-center gap-1 text-sm font-semibold text-[#2b5f4d] ${isGrid ? "mt-auto inline-flex pt-4" : "hidden lg:inline-flex lg:justify-end"}`}>Open questionnaire <ChevronRight className="h-4 w-4" /></span>
                   </button>
