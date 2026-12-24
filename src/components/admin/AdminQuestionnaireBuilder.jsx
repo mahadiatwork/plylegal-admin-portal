@@ -1715,7 +1715,25 @@ function ProposedInlineQuestionEditor({
           Required question
         </label>
       </div>
-      {showOptions ? (
+      {question.type === "select" && [undefined, "countries"].includes(question.optionsSource) ? (
+        <div className="mt-5 space-y-2 rounded-lg border border-[#e1e9e5] bg-white p-3">
+          <FieldLabel htmlFor={`inline-choices-source-${question.id}`}>Where do the choices come from?</FieldLabel>
+          <select
+            id={`inline-choices-source-${question.id}`}
+            className={selectClassName}
+            disabled={disabled}
+            value={question.optionsSource === "countries" ? "countries" : "own"}
+            onChange={(event) => onChange("optionsSource", event.target.value === "countries" ? "countries" : "")}
+          >
+            <option value="own">My own list of choices</option>
+            <option value="countries">List of countries</option>
+          </select>
+          {question.optionsSource === "countries" ? (
+            <p className="text-xs text-[#71857d]">Clients pick from the full country list, the same list used elsewhere in the questionnaire.</p>
+          ) : null}
+        </div>
+      ) : null}
+      {showOptions && !question.optionsSource ? (
         <div className="mt-5 border-t border-[#d9e5df] pt-4">
           <div className="flex items-center justify-between gap-3">
             <p className="text-sm font-semibold text-[#24453b]">Answer choices</p>
@@ -4141,6 +4159,15 @@ export default function AdminQuestionnaireBuilder({
   }
 
   function updateQuestionField(field, value) {
+    if (field === "optionsSource") {
+      updateActiveQuestionStructure((question) => {
+        const next = { ...question };
+        if (value) next.optionsSource = value;
+        else delete next.optionsSource;
+        return next;
+      });
+      return;
+    }
     const originalCopyKey = field === "description"
       ? "originalDescription"
       : field === "placeholder"
