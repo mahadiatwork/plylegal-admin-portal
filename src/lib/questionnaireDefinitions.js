@@ -1411,7 +1411,7 @@ function structuralMetadata(metadata, nested = false) {
   for (const [key, value] of Object.entries(metadata)) {
     if (key === "crm" || key.startsWith("original")) continue;
     if (["removedQuestions", "removedAnswerKeys", "removedFollowUps"].includes(key)) continue;
-    if (!nested && ["legacyCatalogVersion", "titleIncludesPerson", "titleTemplate"].includes(key)) continue;
+    if (!nested && ["legacyCatalogVersion", "titleIncludesPerson", "titleTemplate", "otherFamilyParts"].includes(key)) continue;
     if (key === "presentation") result.presentation = structuralPresentation(value);
     else if (key === "fields") result.fields = (value || []).map(structuralQuestion);
     else result[key] = value;

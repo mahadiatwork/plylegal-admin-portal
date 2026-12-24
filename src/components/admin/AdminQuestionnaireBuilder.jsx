@@ -982,6 +982,82 @@ function IntroListEditor({ page, canRestructure, onChange }) {
   );
 }
 
+const OTHER_FAMILY_PARTS_DEFAULTS = {
+  partnerChildren: {
+    enabled: true,
+    heading: "Spouse, Partner and Children",
+    question: "Do any of the applicants have a spouse or de facto partner, children or stepchildren who are not already included in this questionnaire?",
+    addLabel: "Add Family Member",
+  },
+  parentsSiblings: {
+    enabled: true,
+    heading: "Parents and Siblings",
+    question: "Do any of the applicants have parents or siblings whose details have not already been provided in this questionnaire?",
+    addLabel: "Add Family Member",
+  },
+  applicantQuestion: "Which applicant does this relate to?",
+};
+
+function isOtherFamilyPage(page) {
+  return /-workflow-other-family$/.test(String(page?.metadata?.builtInPageId || ""));
+}
+
+/** Per-questionnaire switch for the two-part Other Family page. Off = the original single question. */
+function OtherFamilyPartsEditor({ page, disabled, onChange }) {
+  const settings = page?.metadata?.otherFamilyParts || null;
+  const setPart = (key, patch) => onChange({ ...settings, [key]: { ...settings[key], ...patch } });
+  const partFields = [
+    ["partnerChildren", "Part 1: spouse, partner and children"],
+    ["parentsSiblings", "Part 2: parents and siblings"],
+  ];
+  const anyPartShown = settings ? partFields.some(([key]) => settings[key]?.enabled !== false && settings[key]) : false;
+  return (
+    <div className="space-y-4 rounded-xl border border-[#d7e4de] bg-white p-4" data-testid="other-family-parts-editor">
+      <label className="flex items-start gap-2 text-sm font-medium text-[#24453b]">
+        <input
+          type="checkbox"
+          className="mt-0.5 h-4 w-4 accent-[#244D42]"
+          checked={Boolean(settings)}
+          disabled={disabled}
+          onChange={(event) => onChange(event.target.checked ? OTHER_FAMILY_PARTS_DEFAULTS : null)}
+        />
+        <span>
+          Ask about family members in two parts
+          <span className="mt-1 block text-xs font-normal text-[#71857d]">Spouse, partner and children, then parents and siblings. When this is off, clients see the single original question. Existing clients keep the version they started on.</span>
+        </span>
+      </label>
+      {settings ? (
+        <div className="space-y-4">
+          {partFields.map(([key, title]) => {
+            const part = settings[key] || OTHER_FAMILY_PARTS_DEFAULTS[key];
+            return (
+              <div key={key} className="space-y-3 rounded-lg border border-[#e1e9e5] bg-[#f8fbf9] p-3">
+                <label className="flex items-center gap-2 text-sm font-semibold text-[#24453b]">
+                  <input type="checkbox" className="h-4 w-4 accent-[#244D42]" checked={part.enabled !== false} disabled={disabled} onChange={(event) => setPart(key, { ...part, enabled: event.target.checked })} />
+                  {title}
+                </label>
+                {part.enabled !== false ? (
+                  <div className="grid gap-3">
+                    <div className="space-y-1"><FieldLabel htmlFor={`other-family-${key}-heading`}>Heading</FieldLabel><Input id={`other-family-${key}-heading`} className={inputClassName} value={part.heading ?? ""} onChange={(event) => setPart(key, { ...part, heading: event.target.value })} /></div>
+                    <div className="space-y-1"><FieldLabel htmlFor={`other-family-${key}-question`}>Yes / No question</FieldLabel><Textarea id={`other-family-${key}-question`} rows={3} className="border-[#cddbd5] bg-white" value={part.question ?? ""} onChange={(event) => setPart(key, { ...part, question: event.target.value })} /></div>
+                    <div className="space-y-1"><FieldLabel htmlFor={`other-family-${key}-add`}>Add button text</FieldLabel><Input id={`other-family-${key}-add`} className={inputClassName} value={part.addLabel ?? ""} onChange={(event) => setPart(key, { ...part, addLabel: event.target.value })} /></div>
+                  </div>
+                ) : null}
+              </div>
+            );
+          })}
+          <div className="space-y-1">
+            <FieldLabel htmlFor="other-family-applicant-question">Question asking which applicant a family member belongs to</FieldLabel>
+            <Input id="other-family-applicant-question" className={inputClassName} value={settings.applicantQuestion ?? ""} onChange={(event) => onChange({ ...settings, applicantQuestion: event.target.value })} />
+            <p className="text-xs text-[#71857d]">Clients choose from the main applicant and the spouse or partner. Each family member is saved with the applicant they relate to.</p>
+          </div>
+          {!anyPartShown ? <p className="text-xs text-amber-700">Tick at least one part, or clients will see the original single question.</p> : null}
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
 function WorkflowPageContentEditor({ page, onChange }) {
   const workflowPage = page?.metadata?.workflowPage;
   const paragraphLabels = WORKFLOW_PARAGRAPH_LABELS[workflowPage] || [];
@@ -6190,6 +6266,18 @@ export default function AdminQuestionnaireBuilder({
                                   ) : (
                                     <div className="space-y-2"><FieldLabel htmlFor="proposed-page-intro">Section description</FieldLabel><Textarea id="proposed-page-intro" rows={3} className="border-[#cddbd5] bg-white" disabled={legacyPage && !activePage.metadata?.originalIntroBlocks?.length} value={getIntroText(activePage)} onChange={(event) => updateActivePage((page) => setIntroText(page, event.target.value))} /><IntroListEditor page={activePage} canRestructure={!legacyPage} onChange={(introBlocks) => updateActivePage((page) => ({ ...page, introBlocks }))} /></div>
                                   )}
+                                  {isOtherFamilyPage(activePage) ? (
+                                    <OtherFamilyPartsEditor
+                                      page={activePage}
+                                      disabled={isBusy}
+                                      onChange={(next) => updateActivePage((page) => {
+                                        const metadata = { ...(page.metadata || {}) };
+                                        if (next) metadata.otherFamilyParts = next;
+                                        else delete metadata.otherFamilyParts;
+                                        return { ...page, metadata };
+                                      })}
+                                    />
+                                  ) : null}
                                   <details className="group/settings">
                                     <summary className="flex cursor-pointer list-none items-center gap-2 text-xs font-semibold text-[#45685d]"><Settings2 className="h-4 w-4" />Route and storage settings<ChevronRight className="h-4 w-4 transition group-open/settings:rotate-90" /></summary>
                                     <div className="mt-4 grid gap-4 md:grid-cols-2">

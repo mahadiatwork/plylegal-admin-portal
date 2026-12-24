@@ -501,6 +501,7 @@ function pageContractMetadata(metadata) {
   delete contract.legacyCatalogBaseline;
   delete contract.titleIncludesPerson;
   delete contract.titleTemplate;
+  delete contract.otherFamilyParts;
   return contract;
 }
 
