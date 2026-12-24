@@ -2377,7 +2377,34 @@ function EmbeddedNestedQuestionEditor({
           <span className="mt-1 block text-xs text-[#71857d]">Clients must complete this field before continuing.</span>
         </span>
       </label>
-      {showOptions ? (
+      {question.type === "select" && [undefined, "countries"].includes(question.optionsSource) ? (
+        <div className="space-y-2 rounded-lg border border-[#e1e9e5] bg-white p-3">
+          <FieldLabel htmlFor={`${idBase}-choices-source`}>Where do the choices come from?</FieldLabel>
+          <select
+            id={`${idBase}-choices-source`}
+            className={selectClassName}
+            disabled={legacy}
+            value={question.optionsSource === "countries" ? "countries" : "own"}
+            onChange={(event) => onUpdate(
+              question.id,
+              (current) => {
+                const next = { ...current };
+                if (event.target.value === "countries") next.optionsSource = "countries";
+                else delete next.optionsSource;
+                return next;
+              },
+              false
+            )}
+          >
+            <option value="own">My own list of choices</option>
+            <option value="countries">List of countries</option>
+          </select>
+          {question.optionsSource === "countries" ? (
+            <p className="text-xs text-[#71857d]">Clients pick from the full country list, the same list used elsewhere in the questionnaire.</p>
+          ) : null}
+        </div>
+      ) : null}
+      {showOptions && !question.optionsSource ? (
         <div className="space-y-3 rounded-lg border border-[#e1e9e5] bg-white p-3">
           <div className="flex items-center justify-between gap-3">
             <div>
