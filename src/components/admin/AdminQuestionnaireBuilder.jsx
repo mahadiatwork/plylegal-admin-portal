@@ -2499,10 +2499,11 @@ const FOLLOW_UP_ALL_BRANCHES_LIMIT = 4;
 const STRUCTURE_LOCKED_MESSAGE = "This page hasn't been rebuilt in the new system yet, so you can change its wording and choices but not its layout. To add or move questions, ask your developer to rebuild this page.";
 const CORE_PAGE_LOCKED_MESSAGE = "This is a core page that the client portal needs in its current layout. You can change its wording and choices, but not add, move or remove its questions.";
 // Start, Included Applicants and Other Family are fixed on purpose; every other locked page is simply not rebuilt yet.
+function isCoreWorkflowPage(page) {
+  return /-workflow-(start|profile|other-family)$/.test(String(page?.metadata?.builtInPageId || ""));
+}
 function structureLockedMessage(page) {
-  return /-workflow-(start|profile|other-family)$/.test(String(page?.metadata?.builtInPageId || ""))
-    ? CORE_PAGE_LOCKED_MESSAGE
-    : STRUCTURE_LOCKED_MESSAGE;
+  return isCoreWorkflowPage(page) ? CORE_PAGE_LOCKED_MESSAGE : STRUCTURE_LOCKED_MESSAGE;
 }
 
 /** Answers a follow-up rule can name. Choices loaded at run time (optionsSource) cannot be listed. */
@@ -2739,6 +2740,7 @@ function FollowUpQuestionsDialog({
   record,
   selectedRecordNode,
   locked,
+  lockedCorePage = false,
   disabled,
   error,
   editor,
@@ -2920,7 +2922,9 @@ function FollowUpQuestionsDialog({
         </header>
         {locked ? (
           <div className="border-b border-amber-200 bg-amber-50 px-5 py-2.5 text-sm text-amber-800 sm:px-6">
-            On this page you can change wording and remove questions. Adding follow-up questions needs this page to be rebuilt first.
+            {lockedCorePage
+              ? "This is a core page that the client portal needs in its current layout. You can change wording and choices, but you cannot add follow-up questions here. To leave this page out of a questionnaire, untick it under Customise structure."
+              : "On this page you can change wording and remove questions. Adding follow-up questions needs this page to be rebuilt first."}
           </div>
         ) : null}
         <div className="grid min-h-0 flex-1 grid-rows-[minmax(0,2fr)_minmax(0,3fr)] lg:grid-cols-[minmax(300px,380px)_minmax(0,1fr)] lg:grid-rows-1">
@@ -5415,6 +5419,7 @@ export default function AdminQuestionnaireBuilder({
       recordFieldDrag={recordFieldDrag}
       selectedRecordNode={followUpFieldNode}
       locked={followUpStructureLocked}
+      lockedCorePage={isCoreWorkflowPage(activePage)}
       disabled={isBusy}
       error={error}
       editor={followUpEditor}
@@ -6314,7 +6319,7 @@ export default function AdminQuestionnaireBuilder({
                       {legacyPage && ["protection", "temporary-work", "partner"].includes(definition.visaType) ? (
                         <div className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800">
                           <p className="font-semibold">{definition.visaType === "protection" ? "Protection Visa" : definition.visaType === "partner" ? "Partner Visa" : `${definition.visaContext || "Temporary Work"} Visa`} pages use the original client form</p>
-                          <p className="mt-1">{builtInLegacyStructureIsLocked(activePage) ? "You can change wording and remove any question, including default ones. Other changes (answer types, required settings, choices, show/hide rules, tables) need this page to be rebuilt in the new system first." : "Wording edits are safe. Changing the answer type, required setting, choices, show/hide rules or table layout switches this page to the newer form."}</p>
+                          <p className="mt-1">{builtInLegacyStructureIsLocked(activePage) ? (isCoreWorkflowPage(activePage) ? "This is a core page the client portal needs in its current layout. You can change wording and choices, but not add, move or remove questions or follow-ups. To leave it out of a questionnaire, untick it under Customise structure." : "You can change wording and remove any question, including default ones. Other changes (answer types, required settings, choices, show/hide rules, tables) need this page to be rebuilt in the new system first.") : "Wording edits are safe. Changing the answer type, required setting, choices, show/hide rules or table layout switches this page to the newer form."}</p>
                         </div>
                       ) : activePage?.metadata?.dynamicParity === "certified" ? (
                         <div className="rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-900" data-testid="dynamic-certified-notice">
